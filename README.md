@@ -68,7 +68,7 @@ apparent shift of the pupil edge when the lighting and the camera's exposure cha
 corneal glint, eyelashes, gaze drift, an illumination gradient, optical blur, sensor noise, compression
 banding, camera auto-exposure, a flash landing between frames, and a blink, across four iris shades,
 30 and 60 fps, half resolution, a drooping lid and two onset shapes. The v2.0 pipeline
-(`validation/legacy_v2.js`, copied from tag `v2.0`) and v3 analyse identical frames.
+(`validation/legacy_v2.js`, copied from the `v2.0` branch) and v3 analyse identical frames.
 
 | Condition | Latency error (mean ± SD), v2.0 → v3 | Constriction error (median), v2.0 → v3 |
 |---|---|---|

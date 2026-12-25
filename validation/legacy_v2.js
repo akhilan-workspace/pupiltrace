@@ -1,4 +1,4 @@
-/* PupilTrace v2.0 detector and analysis, copied from the v2.0 index.html (tag v2.0) and wrapped for Node,
+/* PupilTrace v2.0 detector and analysis, copied from the v2.0 index.html (branch v2.0) and wrapped for Node,
  * so the old and new pipelines can be compared on identical frames. Only change: detectPupil takes a grey
  * buffer instead of reading a <canvas> (at a 150-px ROI the old code sampled every pixel, so this is identical). */
 'use strict';

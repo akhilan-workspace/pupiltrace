@@ -68,7 +68,7 @@ for (let s = 0; s < 2 * SEEDS; s++) jobs.push({ group: 'k1', profile: 'brisk', i
     `an illumination gradient, optical blur, sensor noise, compression banding, camera auto-exposure after the flash, a flash at a random time between frames, and one blink. ` +
     `Ground truth comes from the physiological model (true latency: brisk ${f(summary.profileTruth.brisk.latency * 1000, 0)} ms, sluggish ${f(summary.profileTruth.sluggish.latency * 1000, 0)} ms; ` +
     `true constriction ${f(summary.profileTruth.brisk.ampPct)}%, ${f(summary.profileTruth.sluggish.ampPct)}% and ${f(summary.profileTruth.nonreactive.ampPct)}%). ` +
-    `"Old" is the v2.0 pipeline from tag v2.0, "new" is v3; both analyse identical frames. Latency and velocity rows use the brisk and sluggish clips only.\n\n` +
+    `"Old" is the v2.0 pipeline from branch v2.0, "new" is v3; both analyse identical frames. Latency and velocity rows use the brisk and sluggish clips only.\n\n` +
     `| Condition | Clips | Pupil found (open-eye frames) old → new | Diameter error per frame old → new | Constriction error (points) old → new | Latency bias ± SD (ms) old → new | Max velocity error old → new |\n|---|---|---|---|---|---|---|\n`;
   for (const g of groups) md += `| ${g.label} | ${g.n} | ${f(g.det[0] * 100, 0)}% → ${f(g.det[1] * 100, 0)}% | ${f(g.dia[0])}% → ${f(g.dia[1], 2)}% | ${f(g.amp[0])} → ${f(g.amp[1])} | ${f(g.latBias[0], 0)} ± ${f(g.latSd[0], 0)} → ${f(g.latBias[1], 0)} ± ${f(g.latSd[1], 0)} | ${f(g.mcv[0], 0)}% → ${f(g.mcv[1], 0)}% |\n`;
   md += `\nErrors are medians of absolute error except latency, which is mean signed error ± SD. "—" means the old pipeline produced no value.\n\n## Other checks (new pipeline)\n\n` +
