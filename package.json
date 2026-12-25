@@ -1,0 +1,11 @@
+{
+  "name": "pupiltrace",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Quantitative pupillary light reflex from video (educational / research prototype).",
+  "scripts": {
+    "test": "node --test test/core.test.js",
+    "validate": "node validation/run.js --check"
+  },
+  "license": "MIT"
+}

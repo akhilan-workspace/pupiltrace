@@ -1,0 +1,30 @@
+'use strict';
+const test = require('node:test'), assert = require('node:assert');
+const C = require('../core.js');
+
+test('detector: sub-pixel diameter on a rendered dark-brown eye', () => {
+  const sc = C.makeScene({ irisGray: C.IRIS.dark, seed: 4 });
+  const img = C.renderEye(sc, { dPx: 44.4, lit: 0, gain: 1 }, C.mulberry32(4));
+  const d = C.detectPupil(img, sc.S, sc.S);
+  assert.ok(d.found); assert.ok(Math.abs(d.dPx - 44.4) < 0.5, 'dPx ' + d.dPx);
+  assert.ok(Math.abs(2 * d.irisR - 2 * sc.irisR) < 3, 'iris ' + d.irisR);
+});
+test('detector: closed eye is not a pupil', () => {
+  const sc = C.makeScene({ seed: 5 });
+  const img = C.renderEye(sc, { dPx: 44, blink: 1 }, C.mulberry32(5));
+  assert.strictEqual(C.detectPupil(img, sc.S, sc.S).found, false);
+});
+test('end to end: brisk response, latency within 30 ms and amplitude within 1 point', () => {
+  let prior = null; const fr = [];
+  const sim = C.simulateClip({ profile: 'brisk', fps: 30, T: 4, seed: 21, scene: { irisGray: C.IRIS.brown }, render: f => {
+    const d = C.detectPupil(f.img, 150, 150, { prior }); if (d.found) prior = { x: d.cx, y: d.cy }; fr.push(Object.assign({ t: f.t }, d)); } });
+  const r = C.analyze(fr);
+  assert.ok(r.valid); assert.ok(Math.abs(r.ampPct - sim.truth.ampPct) < 1, 'amp ' + r.ampPct);
+  assert.ok(Math.abs(r.latency - sim.truth.latency) < 0.03, 'lat ' + r.latency);
+  assert.ok(r.latencyCI[0] <= r.latency && r.latency <= r.latencyCI[1]);
+});
+test('non-reactive pupil: no latency is reported', () => {
+  let prior = null; const fr = [];
+  C.simulateClip({ profile: 'nonreactive', fps: 30, T: 4, seed: 22, render: f => { const d = C.detectPupil(f.img, 150, 150, { prior }); if (d.found) prior = { x: d.cx, y: d.cy }; fr.push(Object.assign({ t: f.t }, d)); } });
+  const r = C.analyze(fr); assert.ok(r.ampPct < 5); assert.strictEqual(r.latency, null);
+});
