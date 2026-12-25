@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PupilTrace — Quantitative Pupillary Light Reflex Analyzer</title>
+<style>
+  :root{
+    --bg:#f5f5fb; --card:#ffffff; --ink:#1d1b2e; --muted:#62607a;
+    --line:#e6e4f0; --brand:#5a3fb8; --brand2:#7d5fe0;
+    --good:#1f9d57; --warn:#d98a14; --bad:#cc3b3b; --accent:#e0792f; --teal:#0aa6a6;
+    --shadow:0 1px 2px rgba(28,20,55,.06),0 8px 24px rgba(28,20,55,.08);
+  }
+  *{box-sizing:border-box} html,body{margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);color:var(--ink);line-height:1.5;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1080px;margin:0 auto;padding:24px 20px 80px}
+  header.app{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+  .logo{width:44px;height:44px;border-radius:12px;flex:0 0 auto;
+    background:linear-gradient(135deg,var(--brand),var(--brand2));display:grid;place-items:center;color:#fff;font-weight:800;box-shadow:var(--shadow);position:relative}
+  .logo::after{content:"";position:absolute;width:12px;height:12px;border-radius:50%;background:#1d1b2e;box-shadow:0 0 0 4px #fff}
+  h1{font-size:22px;margin:0;letter-spacing:-.2px}
+  .sub{color:var(--muted);font-size:13.5px;margin:2px 0 0}
+  .grid{display:grid;gap:18px} @media(min-width:900px){.grid.two{grid-template-columns:1.1fr .9fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+  .card h2{font-size:14px;text-transform:uppercase;letter-spacing:.6px;color:var(--brand);margin:0 0 12px;display:flex;align-items:center;gap:8px}
+  .card h2 .step{background:var(--brand);color:#fff;width:20px;height:20px;border-radius:6px;font-size:12px;display:grid;place-items:center}
+  p.lead{margin:6px 0 12px;color:var(--muted);font-size:13.5px}
+  .intro p{margin:8px 0;font-size:14.5px;color:#34324a} .intro b{color:var(--ink)}
+  .pill{display:inline-block;font-size:12px;padding:2px 9px;border-radius:999px;background:#efe9fb;color:var(--brand);font-weight:600;border:1px solid #ddd3f4}
+  .btn{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink);padding:9px 14px;border-radius:10px;font-size:13.5px;font-weight:600;cursor:pointer;transition:.12s;display:inline-flex;align-items:center;gap:7px}
+  .btn:hover{border-color:var(--brand2);color:var(--brand)}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff} .btn.primary:hover{background:#492f9c;color:#fff}
+  .btn.primary:disabled{opacity:.5;cursor:not-allowed}
+  .btn.ghost{background:#f8f7fc} .btn.sm{font-size:12px;padding:6px 10px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center} .row+.row{margin-top:8px}
+  .chip{font-size:11.5px;background:#f2f1f8;border:1px solid var(--line);color:var(--muted);padding:3px 9px;border-radius:999px}
+  .stage-wrap{position:relative;background:#0c0a16;border-radius:12px;overflow:hidden;aspect-ratio:4/3;display:grid;place-items:center;touch-action:none}
+  #video,#demoCanvas{width:100%;height:100%;object-fit:contain;display:block}
+  #demoCanvas{display:none}
+  #overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .stage-hint{position:absolute;inset:0;display:grid;place-items:center;color:#9a93b5;font-size:13px;text-align:center;padding:20px;pointer-events:none}
+  .roiBox{position:absolute;border:2px solid #ffd34d;border-radius:50%;display:none;box-shadow:0 0 0 9999px rgba(6,4,14,.5);pointer-events:none}
+  .roiBox::after{content:"EYE";position:absolute;top:-19px;left:0;font-size:10px;font-weight:700;padding:1px 5px;border-radius:4px;background:#ffd34d;color:#3a2c00}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .progress{height:6px;background:#ece9f5;border-radius:999px;overflow:hidden;margin-top:10px;display:none}
+  .progress>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--brand),var(--brand2));transition:.08s}
+  label.opt{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:7px;margin-top:10px;flex-wrap:wrap}
+  label.optc{font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+  select,input[type=number]{padding:5px 8px;border-radius:8px;border:1px solid var(--line);font-size:13px;background:#fff}
+  input[type=number]{width:62px} input[type=range]{accent-color:var(--brand);vertical-align:middle} input[type=checkbox]{accent-color:var(--brand)}
+  .result-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .big{font-size:44px;font-weight:800;letter-spacing:-1px;line-height:1} .big small{font-size:18px;font-weight:600;color:var(--muted)}
+  .badges{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+  .verdict,.conf{font-size:12.5px;font-weight:700;padding:5px 11px;border-radius:999px;white-space:nowrap}
+  .v-good{background:#e6f6ec;color:var(--good)} .v-warn{background:#fdf2e0;color:var(--warn)} .v-bad{background:#fbe8e8;color:var(--bad)} .v-none{background:#eef1f4;color:var(--muted)}
+  .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:14px 0}
+  .metric{background:#f8f7fc;border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+  .metric .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)} .metric .v{font-size:17px;font-weight:700;margin-top:2px}
+  #chart{width:100%;height:auto;display:block;background:#fff;border:1px solid var(--line);border-radius:10px;margin-top:6px;cursor:crosshair}
+  .legend{display:flex;flex-wrap:wrap;gap:13px;margin-top:8px;font-size:12px;color:var(--muted)}
+  .legend i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+  .relctl{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:var(--muted);flex-wrap:wrap}
+  .relctl input[type=range]{flex:1;min-width:110px}
+  .interp{font-size:13px;color:#34324a;margin-top:10px;background:#f8f7fc;border:1px solid var(--line);border-left:3px solid var(--brand);border-radius:8px;padding:10px 12px}
+  .interp.warn{border-left-color:var(--warn);background:#fffaf0} .interp.bad{border-left-color:var(--bad);background:#fdf0f0}
+  .interp ul{margin:6px 0 0;padding-left:18px} .interp li{margin:2px 0}
+  .empty{color:var(--muted);font-size:14px;text-align:center;padding:30px 10px}
+  .export-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+  .session{margin-top:16px;border-top:1px dashed var(--line);padding-top:14px}
+  .session h3{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:0 0 8px}
+  table.sess{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.sess th,table.sess td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+  table.sess th{color:var(--muted);font-weight:600;font-size:11px;text-transform:uppercase}
+  table.sess td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .sess-sum{margin-top:8px;font-size:13px} .sess-sum b{font-size:16px}
+  .aniso{margin-top:6px;font-size:13px;padding:7px 10px;border-radius:8px;background:#f1eefb;border:1px solid #ddd3f4;color:#46357f}
+  footer{margin-top:26px;color:var(--muted);font-size:12.5px}
+  footer .disc{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)} footer b{color:var(--bad)}
+  details{margin-top:10px} summary{cursor:pointer;font-weight:600;color:var(--brand)}
+  .refs{font-size:12px;color:var(--muted);margin:8px 0 0;padding-left:18px} .refs li{margin:4px 0}
+  .hidden{display:none!important}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d1b2e;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;box-shadow:var(--shadow);z-index:50;opacity:0;transition:.2s;pointer-events:none}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app">
+    <div class="logo">P</div>
+    <div><h1>PupilTrace <span class="chip" style="vertical-align:middle">v2</span></h1>
+      <div class="sub">Quantitative Pupillary Light Reflex (PLR) from video — an educational neuro-screening tool</div></div>
+  </header>
+
+  <div class="card intro" style="margin-top:14px">
+    <span class="pill">Why this problem</span>
+    <div class="intro">
+      <p>The <b>pupillary light reflex</b> — light in, pupil constricts — is checked on essentially every neurological
+      exam (<b>head injury, stroke, raised intracranial pressure, brainstem function, drug effects, ICU monitoring</b>),
+      yet it is graded <b>by eye with a penlight</b>, which is subjective and misses sluggish or asymmetric responses.</p>
+      <p>PupilTrace reframes it as a <b>computer-vision problem</b>: it segments the pupil inside a chosen eye region —
+      removing the <b>corneal light reflection</b>, severing <b>eyelashes</b>, fitting an <b>ellipse</b> that tolerates
+      <b>eyelid occlusion</b>, and <b>rejecting blinks</b> — then reports objective metrics (constriction amplitude,
+      latency, max constriction velocity, redilation, and absolute pupil size in mm) each with a <b>confidence score</b>.</p>
+    </div>
+  </div>
+
+  <div class="grid two" style="margin-top:18px">
+    <!-- LEFT -->
+    <div class="grid">
+      <div class="card">
+        <h2><span class="step">1</span> Source clip</h2>
+        <p class="lead">Record/upload ≈5–8&nbsp;s of one eye in dim light: hold steady, then <b>flash a light</b> across
+        the eye once and keep filming as the pupil reacts. Or simulate a realistic eye to see the whole pipeline.</p>
+        <div class="row">
+          <button class="btn" id="btnUpload">⬆ Upload video…</button>
+          <button class="btn" id="btnWebcam">● Webcam</button>
+          <input type="file" id="fileInput" accept="video/*" class="hidden" />
+        </div>
+        <div class="row" style="margin-top:10px">
+          <span class="chip">Simulate:</span>
+          <button class="btn ghost sm" data-demo="brisk">🟢 Brisk (normal)</button>
+          <button class="btn ghost sm" data-demo="sluggish">🟠 Sluggish</button>
+          <button class="btn ghost sm" data-demo="fixed">🔴 Non-reactive</button>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <label class="optc">noise <input type="range" id="demoNoise" min="0" max="100" value="30" style="width:80px"><span id="demoNoiseV" class="chip">30%</span></label>
+          <label class="optc"><input type="checkbox" id="demoArtifacts" checked> realistic artifacts</label>
+          <label class="optc"><input type="checkbox" id="demoBlink" checked> blinks</label>
+          <label class="optc"><input type="checkbox" id="demoSeed" checked> seeded</label>
+        </div>
+        <div class="row" id="webcamCtl" style="display:none;margin-top:10px">
+          <button class="btn primary" id="btnRec">⏺ Record 7 s</button><span class="chip" id="recState">camera ready</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span class="step">2</span> Eye region &amp; analysis</h2>
+        <p class="lead">Drag a tight circle around <b>one eye</b> (iris inside, lashes/brow outside). The green ellipse
+        shows the detected pupil each frame; the corneal glint is removed automatically.</p>
+        <div class="stage-wrap" id="stage">
+          <video id="video" playsinline muted></video>
+          <canvas id="demoCanvas" width="320" height="240"></canvas>
+          <canvas id="overlay"></canvas>
+          <div class="roiBox" id="roiBox"></div>
+          <div class="stage-hint" id="stageHint">No clip yet — upload, record, or simulate above.</div>
+        </div>
+        <div class="meta">
+          <span class="chip" id="mDur">duration: —</span><span class="chip" id="mFrames">frames: —</span><span class="chip" id="mFps">~fps: —</span>
+        </div>
+        <div class="progress" id="prog"><i></i></div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn primary" id="btnAnalyze" disabled>▶ Analyze pupil response</button>
+          <button class="btn" id="btnReset">Reset</button>
+        </div>
+        <label class="opt">Pupil contrast (raise for dark/brown iris):
+          <input type="range" id="thrFrac" min="25" max="75" value="48" style="flex:1;min-width:120px"><span class="chip" id="thrFracV">0.48</span></label>
+        <div class="row" style="margin-top:8px">
+          <label class="optc"><input type="checkbox" id="useMm"> report in mm</label>
+          <label class="optc">iris <input type="number" id="irisMM" value="11.7" step="0.1" min="6" max="14"> mm,</label>
+          <label class="optc">fills <input type="range" id="irisFill" min="50" max="100" value="80" style="width:80px"><span class="chip" id="irisFillV">80%</span> of circle</label>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="card" id="resultsCard">
+      <h2><span class="step">3</span> Result</h2>
+      <div id="emptyResult" class="empty">Run a simulation or analyze a clip to see the pupil-response curve, metrics and confidence.</div>
+      <div id="resultBody" class="hidden">
+        <div class="result-head">
+          <div><div class="big"><span id="ampVal">—</span><small> % constriction</small></div>
+            <div class="sub" style="margin-top:4px" id="subLabel">peak pupil constriction</div></div>
+          <div class="badges"><div class="conf v-none" id="confBadge">—</div><div class="verdict v-none" id="verdict">—</div></div>
+        </div>
+        <div class="metrics">
+          <div class="metric"><div class="k">Latency</div><div class="v" id="mLat">—</div></div>
+          <div class="metric"><div class="k">Max constr. velocity</div><div class="v" id="mMcv">—</div></div>
+          <div class="metric"><div class="k">75% redilation</div><div class="v" id="mT75">—</div></div>
+          <div class="metric"><div class="k">Baseline pupil</div><div class="v" id="mBase">—</div></div>
+          <div class="metric"><div class="k">Pupil detection</div><div class="v" id="mDet">—</div></div>
+          <div class="metric"><div class="k">Blinks rejected</div><div class="v" id="mBlink">—</div></div>
+        </div>
+        <canvas id="chart" width="900" height="420"></canvas>
+        <div class="legend">
+          <span><i style="background:#cbd6df"></i>raw</span><span><i style="background:#5a3fb8"></i>smoothed</span>
+          <span><i style="background:#cc3b3b"></i>redilation fit</span><span><i style="background:#e0792f;height:9px;width:3px"></i>flash</span>
+          <span><i style="background:#7a3ff2;height:9px;width:3px"></i>onset</span><span><i style="background:#1f9d57;height:9px;width:3px"></i>min/75%</span>
+          <span><i style="background:#d9c3a0;height:9px;width:9px"></i>blink</span>
+        </div>
+        <div class="relctl"><span>Flash&nbsp;time:</span><input type="range" id="flashSlider" min="0" max="100" value="0" step="0.1">
+          <span class="chip" id="flashVal">auto</span><button class="btn sm" id="btnFlashAuto">Auto</button></div>
+        <div class="interp" id="interp"></div>
+        <div class="export-row">
+          <button class="btn sm" id="btnCsv">⬇ Signal CSV</button>
+          <button class="btn sm" id="btnJson">⬇ Report JSON</button>
+          <button class="btn sm" id="btnPng">⬇ Chart PNG</button>
+          <select id="eyeSel" title="tag this measurement's eye"><option value="">eye —</option><option value="Left">Left</option><option value="Right">Right</option></select>
+          <button class="btn sm primary" id="btnSave">➕ Save</button>
+        </div>
+        <div class="session hidden" id="sessionBox">
+          <h3>Measurement session</h3>
+          <table class="sess"><thead><tr><th>#</th><th>Eye</th><th>Source</th><th class="num">Amp&nbsp;%</th>
+            <th class="num">Lat&nbsp;ms</th><th class="num">Base</th><th>Conf.</th><th></th></tr></thead><tbody id="sessBody"></tbody></table>
+          <div class="sess-sum" id="sessSum"></div><div class="aniso hidden" id="anisoBox"></div>
+          <button class="btn sm" id="btnClearSess" style="margin-top:8px">Clear session</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div class="disc">
+      <b>Not a medical device.</b> PupilTrace is an educational / research prototype. It must not be used for diagnosis
+      or patient care. Visible-light webcam pupillometry is sensitive to iris colour, gaze and lighting; real devices use
+      infrared. It does <i>not</i> compute the proprietary clinical NPi; the "reactivity index" is an illustrative heuristic.
+      <details><summary>Background &amp; selected reading (verify before citing)</summary>
+        <ul class="refs">
+          <li>Larson &amp; Behrends. <i>Portable infrared pupillometry: a review.</i> Anesth Analg, 2015.</li>
+          <li>Kerr et&nbsp;al. <i>Underestimation of pupil size by clinical examiners.</i></li>
+          <li>NPi / neurological pupil index literature on pupillometry in raised intracranial pressure.</li>
+          <li>Mean horizontal visible iris diameter (HVID) ≈ 11.7&nbsp;mm — used here for optional mm calibration.</li>
+        </ul></details>
+    </div>
+  </footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* =========================================================================
+   PupilTrace v2 — realistic quantitative pupillary light reflex.
+   Robust pupil segmentation (reflection removal, lash opening, hole-fill,
+   ellipse fit, blink rejection) -> flash & onset detection -> PLR metrics.
+   ========================================================================= */
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const clamp255=v=>clamp(Math.round(v),0,255);
+const State={ frames:null,results:null,roi:{x:0.34,y:0.34,w:0.32,h:0.32},meta:null,
+  sourceType:null,sourceLabel:'',stream:null,dirty:true,manualFlash:null,session:[] };
+
+const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:0;
+const std=a=>{ if(a.length<2)return 0; const m=mean(a); return Math.sqrt(a.reduce((s,v)=>s+(v-m)*(v-m),0)/(a.length-1)); };
+const median=a=>{ const b=[...a].filter(v=>isFinite(v)).sort((x,y)=>x-y),m=b.length>>1; return b.length?(b.length%2?b[m]:(b[m-1]+b[m])/2):0; };
+function movingAverage(a,win){ if(win<=1)return a.slice(); const o=new Array(a.length),h=win>>1;
+  for(let i=0;i<a.length;i++){ let s=0,c=0; for(let j=i-h;j<=i+h;j++) if(j>=0&&j<a.length&&isFinite(a[j])){s+=a[j];c++;} o[i]=c?s/c:a[i]; } return o; }
+function fillNaN(a){ const o=a.slice(),n=a.length; let last=null;
+  for(let i=0;i<n;i++){ if(isFinite(o[i]))last=o[i]; else if(last!=null)o[i]=last; }
+  let nx=null; for(let i=n-1;i>=0;i--){ if(isFinite(o[i]))nx=o[i]; else if(nx!=null)o[i]=nx; else o[i]=0; } return o; }
+function nearestIdx(t,v){ let bi=0,bd=Infinity; for(let i=0;i<t.length;i++){ const d=Math.abs(t[i]-v); if(d<bd){bd=d;bi=i;} } return bi; }
+function diff(a){ const o=[]; for(let i=1;i<a.length;i++)o.push(a[i]-a[i-1]); return o; }
+function mulberry32(seed){ let t=seed>>>0; return ()=>{ t+=0x6D2B79F5; let r=Math.imul(t^(t>>>15),1|t); r^=r+Math.imul(r^(r>>>7),61|r); return ((r^(r>>>14))>>>0)/4294967296; }; }
+let RNG=Math.random;
+
+/* =========================================================================
+   ROBUST PUPIL DETECTOR
+   gray -> threshold -> open(sever lashes) -> largest comp -> fill holes
+   (remove corneal glint) -> ellipse via image moments -> validity gate
+   ========================================================================= */
+function getGray(cx,r,maxDim){
+  const W=Math.max(2,Math.round(r.w)),H=Math.max(2,Math.round(r.h));
+  const d=cx.getImageData(Math.round(r.x),Math.round(r.y),W,H).data;
+  const stride=Math.max(1,Math.ceil(Math.max(W,H)/maxDim));
+  const w=Math.max(2,Math.floor(W/stride)),h=Math.max(2,Math.floor(H/stride)),g=new Float32Array(w*h);
+  for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){ const i=((yy*stride)*W+(xx*stride))*4; g[yy*w+xx]=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; }
+  return {g,w,h};
+}
+function erode(m,w,h){ const o=new Uint8Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){ const i=y*w+x; let k=m[i];
+    if(k){ if(x==0||x==w-1||y==0||y==h-1) k=0; else if(!m[i-1]||!m[i+1]||!m[i-w]||!m[i+w]) k=0; } o[i]=k; } return o; }
+function dilate(m,w,h){ const o=new Uint8Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){ const i=y*w+x; let s=m[i];
+    if(!s){ if((x>0&&m[i-1])||(x<w-1&&m[i+1])||(y>0&&m[i-w])||(y<h-1&&m[i+w])) s=1; } o[i]=s; } return o; }
+function morphOpen(m,w,h,it){ let x=m; for(let k=0;k<it;k++)x=erode(x,w,h); for(let k=0;k<it;k++)x=dilate(x,w,h); return x; }
+function largestComponent(mask,w,h){
+  const seen=new Uint8Array(w*h),st=[]; let best=null,bestN=0;
+  for(let p=0;p<w*h;p++){ if(mask[p]&&!seen[p]){ st.length=0; st.push(p); seen[p]=1; const px=[p];
+      while(st.length){ const q=st.pop(),x=q%w,y=(q/w)|0;
+        if(x>0&&mask[q-1]&&!seen[q-1]){seen[q-1]=1;st.push(q-1);px.push(q-1);}
+        if(x<w-1&&mask[q+1]&&!seen[q+1]){seen[q+1]=1;st.push(q+1);px.push(q+1);}
+        if(y>0&&mask[q-w]&&!seen[q-w]){seen[q-w]=1;st.push(q-w);px.push(q-w);}
+        if(y<h-1&&mask[q+w]&&!seen[q+w]){seen[q+w]=1;st.push(q+w);px.push(q+w);} }
+      if(px.length>bestN){ bestN=px.length; best=px; } } }
+  const comp=new Uint8Array(w*h); if(best) for(const p of best)comp[p]=1; return {comp,area:bestN};
+}
+function fillHoles(comp,w,h){ // flood background from border; enclosed gaps (glint) -> fill
+  const reach=new Uint8Array(w*h),st=[];
+  const seed=p=>{ if(!comp[p]&&!reach[p]){reach[p]=1;st.push(p);} };
+  for(let x=0;x<w;x++){ seed(x); seed((h-1)*w+x); } for(let y=0;y<h;y++){ seed(y*w); seed(y*w+w-1); }
+  while(st.length){ const q=st.pop(),x=q%w,y=(q/w)|0;
+    if(x>0)seed(q-1); if(x<w-1)seed(q+1); if(y>0)seed(q-w); if(y<h-1)seed(q+w); }
+  let added=0; for(let p=0;p<w*h;p++) if(!comp[p]&&!reach[p]){comp[p]=1;added++;} return added;
+}
+function ellipseMoments(comp,w,h){
+  let m00=0,m10=0,m01=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){ const p=y*w+x; if(comp[p]){m00++;m10+=x;m01+=y;} }
+  if(m00<1)return null; const cx=m10/m00,cy=m01/m00; let u20=0,u02=0,u11=0;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){ const p=y*w+x; if(comp[p]){ const dx=x-cx,dy=y-cy; u20+=dx*dx;u02+=dy*dy;u11+=dx*dy; } }
+  u20/=m00;u02/=m00;u11/=m00;
+  const common=Math.sqrt(Math.max(0,(u20-u02)*(u20-u02)+4*u11*u11));
+  const a=2*Math.sqrt(Math.max((u20+u02+common)/2,1e-6)),b=2*Math.sqrt(Math.max((u20+u02-common)/2,1e-6));
+  const theta=0.5*Math.atan2(2*u11,(u20-u02));
+  return {cx,cy,a,b,theta,area:m00,axisRatio:a>0?b/a:0,fill:m00/(Math.PI*a*b+1e-6)};
+}
+function detectPupil(cx,r,thrFrac){
+  const {g,w,h}=getGray(cx,r,150);
+  let gmin=Infinity,gsum=0; for(let i=0;i<g.length;i++){ if(g[i]<gmin)gmin=g[i]; gsum+=g[i]; }
+  const gmed=median(g),bright=gsum/g.length,contrast=(gmed-gmin)/255,thr=gmin+thrFrac*(gmed-gmin);
+  let mask=new Uint8Array(w*h); for(let i=0;i<g.length;i++) mask[i]=g[i]<thr?1:0;
+  mask=morphOpen(mask,w,h,1);                          // sever thin eyelash bridges
+  const {comp,area}=largestComponent(mask,w,h);
+  if(area<6) return {found:false,dia:NaN,area:0,contrast,bright,cx:.5,cy:.5,ell:null,axisRatio:0,fill:0};
+  fillHoles(comp,w,h);                                 // remove corneal glint (enclosed bright holes)
+  const m=ellipseMoments(comp,w,h); if(!m) return {found:false,dia:NaN,area:0,contrast,bright,cx:.5,cy:.5,ell:null,axisRatio:0,fill:0};
+  const dia=2*Math.sqrt(m.area/Math.PI), diaFrac=dia/w; // diameter as fraction of ROI width
+  const found = m.area>=8 && contrast>=0.05 && m.axisRatio>=0.48 && m.fill>=0.55 && m.area<0.72*w*h;
+  return { found, dia:diaFrac, area:m.area, contrast, bright, cx:m.cx/w, cy:m.cy/h,
+    axisRatio:m.axisRatio, fill:m.fill,
+    ell:{cx:m.cx/w, cy:m.cy/h, a:m.a/w, b:m.b/w, theta:m.theta} };
+}
+
+/* =========================================================================
+   STAGE / ROI + detection overlay
+   ========================================================================= */
+const stage=$('stage'),video=$('video'),demoCanvas=$('demoCanvas'),overlay=$('overlay');
+const roiBox=$('roiBox'),stageHint=$('stageHint'); let drag=null;
+function intrinsic(){ if(State.sourceType==='demo')return{w:demoCanvas.width,h:demoCanvas.height};
+  if(video.videoWidth)return{w:video.videoWidth,h:video.videoHeight}; return{w:4,h:3}; }
+function displayRect(){ const r=stage.getBoundingClientRect(),ar=intrinsic().w/intrinsic().h,sar=r.width/r.height; let dw,dh,ox,oy;
+  if(ar>sar){dw=r.width;dh=r.width/ar;ox=0;oy=(r.height-dh)/2;} else{dh=r.height;dw=r.height*ar;oy=0;ox=(r.width-dw)/2;}
+  return{ox,oy,dw,dh,sw:r.width,sh:r.height}; }
+function frameToStage(roi){ const d=displayRect(); return{left:d.ox+roi.x*d.dw,top:d.oy+roi.y*d.dh,width:roi.w*d.dw,height:roi.h*d.dh}; }
+function stageToFrame(px,py){ const d=displayRect(); return{x:clamp((px-d.ox)/d.dw,0,1),y:clamp((py-d.oy)/d.dh,0,1)}; }
+function drawRoi(){ if(!State.sourceType){roiBox.style.display='none';return;} const b=frameToStage(State.roi);
+  roiBox.style.display='block'; roiBox.style.left=b.left+'px'; roiBox.style.top=b.top+'px'; roiBox.style.width=b.width+'px'; roiBox.style.height=b.height+'px'; }
+function pointer(e){ const r=stage.getBoundingClientRect(); return{x:e.clientX-r.left,y:e.clientY-r.top}; }
+stage.addEventListener('pointerdown',e=>{ if(!State.sourceType)return; stage.setPointerCapture(e.pointerId);
+  const p=pointer(e),f=stageToFrame(p.x,p.y),r=State.roi;
+  if(f.x>=r.x&&f.x<=r.x+r.w&&f.y>=r.y&&f.y<=r.y+r.h){ drag={mode:'move',start:f,orig:{...r}}; } else { drag={mode:'draw',start:f}; State.roi={x:f.x,y:f.y,w:0,h:0}; } });
+stage.addEventListener('pointermove',e=>{ if(!drag)return; const p=pointer(e),f=stageToFrame(p.x,p.y);
+  if(drag.mode==='draw') State.roi={x:Math.min(f.x,drag.start.x),y:Math.min(f.y,drag.start.y),w:Math.abs(f.x-drag.start.x),h:Math.abs(f.y-drag.start.y)};
+  else{ const o=drag.orig; State.roi={...o,x:clamp(o.x+(f.x-drag.start.x),0,1-o.w),y:clamp(o.y+(f.y-drag.start.y),0,1-o.h)}; } drawRoi(); });
+stage.addEventListener('pointerup',()=>{ if(!drag)return; const r=State.roi;
+  if(drag.mode==='draw'&&(r.w<0.05||r.h<0.05)) State.roi={x:0.34,y:0.34,w:0.32,h:0.32};
+  else{ r.w=clamp(r.w,0.05,1); r.h=clamp(r.h,0.05,1); r.x=clamp(r.x,0,1-r.w); r.y=clamp(r.y,0,1-r.h); }
+  drag=null; State.dirty=true; drawRoi(); });
+window.addEventListener('resize',drawRoi);
+$('thrFrac').oninput=function(){ $('thrFracV').textContent=(this.value/100).toFixed(2); State.dirty=true; };
+$('irisFill').oninput=function(){ $('irisFillV').textContent=this.value+'%'; if(State.results)renderResult(State.results); };
+$('useMm').onchange=$('irisMM').onchange=()=>{ if(State.results)renderResult(State.results); };
+
+function sizeOverlay(){ const r=stage.getBoundingClientRect(); overlay.width=r.width; overlay.height=r.height; }
+function clearOverlay(){ const c=overlay.getContext('2d'); c.clearRect(0,0,overlay.width,overlay.height); }
+function drawDetectionOverlay(ell,found){
+  sizeOverlay(); const c=overlay.getContext('2d'); c.clearRect(0,0,overlay.width,overlay.height);
+  if(!ell)return; const d=displayRect(),r=State.roi;
+  const cx=d.ox+(r.x+ell.cx*r.w)*d.dw, cy=d.oy+(r.y+ell.cy*r.h)*d.dh, rx=ell.a*r.w*d.dw, ry=ell.b*r.w*d.dw;
+  c.save(); c.translate(cx,cy); c.rotate(ell.theta); c.beginPath(); c.ellipse(0,0,Math.max(2,rx),Math.max(2,ry),0,0,7);
+  c.strokeStyle=found?'#4ade80':'#f59e9e'; c.lineWidth=2; c.stroke(); c.restore();
+  c.beginPath(); c.arc(cx,cy,2.5,0,7); c.fillStyle=found?'#4ade80':'#f59e9e'; c.fill();
+}
+
+/* =========================================================================
+   SOURCE: upload / webcam
+   ========================================================================= */
+$('btnUpload').onclick=()=>$('fileInput').click();
+$('fileInput').onchange=e=>{ const f=e.target.files[0]; if(!f)return; if(!f.type.startsWith('video/')){toast('Please choose a video file.');return;}
+  loadVideoSource(URL.createObjectURL(f),'video',f.name); e.target.value=''; };
+function loadVideoSource(url,type,label){ stopStream(); video.style.display='block'; demoCanvas.style.display='none'; clearOverlay();
+  video.srcObject=null; video.src=url; video.load();
+  video.onerror=()=>{ toast('Could not decode that video (try mp4/webm).'); resetAll(); };
+  video.onloadedmetadata=()=>{ State.sourceType=type; State.sourceLabel=label||type; State.dirty=true; stageHint.style.display='none'; drawRoi();
+    $('btnAnalyze').disabled=false;
+    $('mDur').textContent=(isFinite(video.duration)&&video.duration>0)?'duration: '+video.duration.toFixed(1)+' s':'duration: (computing…)';
+    $('mFrames').textContent='frames: —'; $('mFps').textContent='~fps: —'; }; }
+function ensureDuration(v){ return new Promise(res=>{ if(isFinite(v.duration)&&v.duration>0)return res(v.duration);
+  const fin=()=>{ v.removeEventListener('durationchange',h); try{v.currentTime=0;}catch(_){} res(isFinite(v.duration)&&v.duration>0?v.duration:NaN); };
+  const h=()=>{ if(isFinite(v.duration)&&v.duration>0)fin(); }; v.addEventListener('durationchange',h);
+  try{v.currentTime=1e7;}catch(_){} setTimeout(()=>res(isFinite(v.duration)?v.duration:NaN),3000); }); }
+let recorder=null,recChunks=[];
+$('btnWebcam').onclick=async()=>{ if(!navigator.mediaDevices?.getUserMedia){toast('Webcam needs https:// or localhost.');return;}
+  try{ stopStream(); State.stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false});
+    video.style.display='block'; demoCanvas.style.display='none'; video.srcObject=State.stream; await video.play();
+    State.sourceType='webcam'; State.sourceLabel='webcam'; stageHint.style.display='none'; $('webcamCtl').style.display='flex'; $('btnAnalyze').disabled=true; drawRoi();
+    $('recState').textContent='ready — press Record'; }catch(err){ toast('Could not start webcam: '+err.message); } };
+$('btnRec').onclick=()=>{ if(!State.stream)return; if(!window.MediaRecorder){toast('Recording unsupported; use Upload or Simulate.');return;}
+  recChunks=[]; let mime=''; ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].forEach(m=>{ if(!mime&&MediaRecorder.isTypeSupported(m))mime=m; });
+  recorder=new MediaRecorder(State.stream,mime?{mimeType:mime}:undefined); recorder.ondataavailable=e=>{ if(e.data.size)recChunks.push(e.data); };
+  recorder.onstop=()=>{ const blob=new Blob(recChunks,{type:mime||'video/webm'}); video.srcObject=null; loadVideoSource(URL.createObjectURL(blob),'video','webcam clip'); $('recState').textContent='recorded — analyze'; };
+  recorder.start(); let left=7; $('recState').textContent='recording… '+left+'s';
+  const iv=setInterval(()=>{ left--; $('recState').textContent='recording… '+left+'s'; if(left<=0){clearInterval(iv);try{recorder.stop();}catch(_){}} },1000); };
+function stopStream(){ if(State.stream){ State.stream.getTracks().forEach(t=>t.stop()); State.stream=null; } $('webcamCtl').style.display='none'; }
+
+/* =========================================================================
+   SOURCE: REALISTIC eye simulation (glint, lashes, lid occlusion, gaze,
+   illumination gradient, blinks) — run the REAL detector on it.
+   ========================================================================= */
+const SCEN={ brisk:{D0:42,Dmin:26,L:0.23,tauC:0.16,tauR:1.1,Drec:41,T:8,label:'Brisk'},
+  sluggish:{D0:42,Dmin:35,L:0.40,tauC:0.42,tauR:2.4,Drec:41,T:10,label:'Sluggish'},
+  fixed:{D0:42,Dmin:40,L:0.50,tauC:0.60,tauR:3.0,Drec:41.5,T:8,label:'Non-reactive'} };
+$('demoNoise').oninput=function(){ $('demoNoiseV').textContent=this.value+'%'; };
+document.querySelectorAll('[data-demo]').forEach(b=>b.onclick=()=>runSimulation(b.dataset.demo));
+
+function runSimulation(key){ stopStream(); const sc=SCEN[key];
+  video.style.display='none'; demoCanvas.style.display='block'; State.sourceType='demo'; State.sourceLabel='sim:'+sc.label;
+  stageHint.style.display='none'; $('webcamCtl').style.display='none'; $('btnAnalyze').disabled=false; clearOverlay();
+  RNG=$('demoSeed').checked?mulberry32(0x51+key.length*13+Math.round(sc.Dmin*7)):Math.random;
+  const noise=(+$('demoNoise').value/100)*1.0, fps=30,T=sc.T,n=Math.round(fps*T),tFlash=1.5,tMin=tFlash+sc.L+3*sc.tauC;
+  const artifacts=$('demoArtifacts').checked, blinks=$('demoBlink').checked;
+  const blinkWins=blinks?[[Math.min(T-1,5.0),Math.min(T-1,5.0)+0.22]]:[];
+  const PS=150,off=document.createElement('canvas'); off.width=PS; off.height=PS; const oc=off.getContext('2d',{willReadFrequently:true});
+  const frames=[]; const dw=getGray(oc,{x:0,y:0,w:PS,h:PS},150).w; // ROI downsample width (for mm)
+  for(let i=0;i<n;i++){ const t=i/fps; let D;
+    if(t<tFlash+sc.L)D=sc.D0; else if(t<tMin)D=sc.Dmin+(sc.D0-sc.Dmin)*Math.exp(-(t-(tFlash+sc.L))/sc.tauC);
+    else D=sc.Drec-(sc.Drec-sc.Dmin)*Math.exp(-(t-tMin)/sc.tauR);
+    D+=(RNG()-0.5)*2*noise;
+    const inBlink=blinkWins.some(b=>t>=b[0]&&t<=b[1]);
+    const gazeX=artifacts?6*Math.sin(t*0.9):0, gazeY=artifacts?4*Math.sin(t*0.6+1):0;
+    drawEye(oc,PS,Math.max(6,D),{lit:t>=tFlash,noise,artifacts,blink:inBlink,gazeX,gazeY,glintPh:t});
+    const det=detectPupil(oc,{x:0,y:0,w:PS,h:PS},+$('thrFrac').value/100);
+    frames.push({t,dia:det.found?det.dia:NaN,area:det.area,contrast:det.contrast,bright:det.bright,
+      cx:det.cx,cy:det.cy,found:det.found,ell:det.ell,axisRatio:det.axisRatio,fill:det.fill,blink:inBlink,_flash:t>=tFlash}); }
+  State.frames=frames; State.meta={roiDownsampleW:dw}; State.dirty=false; State.manualFlash=null;
+  $('mDur').textContent='duration: '+T.toFixed(1)+' s (sim)'; $('mFrames').textContent='frames: '+n; $('mFps').textContent='~fps: '+fps;
+  animateDemo(frames); reanalyze();
+}
+function drawEye(oc,PS,D,o){ const c=PS/2,L=o.lit?1.13:1.0,gx=o.gazeX||0,gy=o.gazeY||0;
+  // base skin/sclera with illumination gradient
+  const grad=oc.createLinearGradient(0,0,PS,PS);
+  grad.addColorStop(0,`rgb(${clamp255(206*L)},${clamp255(198*L)},${clamp255(192*L)})`);
+  grad.addColorStop(1,`rgb(${clamp255((o.artifacts?168:196)*L)},${clamp255((o.artifacts?162:190)*L)},${clamp255((o.artifacts?158:186)*L)})`);
+  oc.fillStyle=grad; oc.fillRect(0,0,PS,PS);
+  if(o.blink){ // eyelid closed: skin only
+    oc.fillStyle=`rgb(${clamp255(190*L)},${clamp255(168*L)},${clamp255(150*L)})`; oc.fillRect(0,0,PS,PS);
+    if(o.noise>0)addNoise(oc,PS,o.noise); return; }
+  // iris
+  oc.beginPath(); oc.arc(c+gx,c+gy,PS*0.40,0,7); oc.fillStyle=`rgb(${clamp255(120*L)},${clamp255(96*L)},${clamp255(74*L)})`; oc.fill();
+  if(o.artifacts){ // iris radial texture
+    oc.save(); oc.translate(c+gx,c+gy); oc.strokeStyle=`rgba(${clamp255(86*L)},${clamp255(66*L)},${clamp255(50*L)},.5)`; oc.lineWidth=1;
+    for(let k=0;k<24;k++){ const a=k/24*Math.PI*2; oc.beginPath(); oc.moveTo(Math.cos(a)*D/2,Math.sin(a)*D/2); oc.lineTo(Math.cos(a)*PS*0.39,Math.sin(a)*PS*0.39); oc.stroke(); } oc.restore(); }
+  // pupil
+  oc.beginPath(); oc.arc(c+gx,c+gy,Math.max(3,D/2),0,7); oc.fillStyle=`rgb(${clamp255(24*L)},${clamp255(22*L)},${clamp255(26*L)})`; oc.fill();
+  if(o.artifacts){
+    // eyelid occluding TOP of the pupil
+    oc.fillStyle=`rgb(${clamp255(196*L)},${clamp255(176*L)},${clamp255(160*L)})`;
+    oc.fillRect(0,0,PS,c+gy-PS*0.30);
+    // eyelashes hanging from the lid
+    oc.strokeStyle=`rgba(20,16,14,.85)`; oc.lineWidth=2;
+    for(let k=0;k<12;k++){ const x=PS*0.2+k*(PS*0.6/11)+(RNG()-0.5)*3,y0=c+gy-PS*0.30; oc.beginPath(); oc.moveTo(x,y0); oc.lineTo(x+(RNG()-0.5)*5,y0+8+RNG()*7); oc.stroke(); }
+    // corneal glint (specular reflection) — a bright dot inside the pupil
+    const gxp=c+gx-D*0.18+2*Math.sin(o.glintPh*1.3), gyp=c+gy-D*0.16+1.5*Math.cos(o.glintPh);
+    oc.beginPath(); oc.ellipse(gxp,gyp,Math.max(2.2,D*0.13),Math.max(1.6,D*0.10),0,0,7); oc.fillStyle=`rgba(255,255,255,${o.lit?.95:.8})`; oc.fill();
+  }
+  if(o.noise>0)addNoise(oc,PS,o.noise);
+}
+function addNoise(oc,PS,noise){ const img=oc.getImageData(0,0,PS,PS),d=img.data;
+  for(let k=0;k<d.length;k+=4){ const e=(RNG()-0.5)*2*noise*7; d[k]+=e; d[k+1]+=e; d[k+2]+=e; } oc.putImageData(img,0,0); }
+function animateDemo(frames){ const ctx=demoCanvas.getContext('2d'),PS=150,off=document.createElement('canvas'); off.width=PS; off.height=PS;
+  const oc=off.getContext('2d',{willReadFrequently:true}); let i=0;
+  (function step(){ if(i>=frames.length){clearOverlay();return;} const f=frames[i];
+    drawEye(oc,PS,Math.max(6,isFinite(f.dia)?f.dia*PS:6/PS*PS),{lit:f._flash,noise:0,artifacts:$('demoArtifacts').checked,blink:f.blink,gazeX:0,gazeY:0,glintPh:f.t});
+    ctx.fillStyle='#0c0a16'; ctx.fillRect(0,0,demoCanvas.width,demoCanvas.height);
+    const s=Math.min(demoCanvas.width,demoCanvas.height)*0.82,ox=(demoCanvas.width-s)/2,oy=(demoCanvas.height-s)/2;
+    ctx.drawImage(off,ox,oy,s,s);
+    if(f.ell&&!f.blink){ ctx.save(); ctx.translate(ox+f.ell.cx*s,oy+f.ell.cy*s); ctx.rotate(f.ell.theta);
+      ctx.beginPath(); ctx.ellipse(0,0,Math.max(2,f.ell.a*s),Math.max(2,f.ell.b*s),0,0,7); ctx.strokeStyle=f.found?'#4ade80':'#f59e9e'; ctx.lineWidth=2; ctx.stroke(); ctx.restore(); }
+    if(f.blink){ ctx.fillStyle='rgba(217,195,160,.9)'; ctx.font='12px -apple-system,sans-serif'; ctx.fillText('blink',ox+8,oy+18); }
+    if(f._flash&&!f.blink){ ctx.fillStyle='rgba(255,224,138,.9)'; ctx.font='12px -apple-system,sans-serif'; ctx.fillText('⚡',ox+8,oy+18); }
+    ctx.fillStyle='rgba(255,255,255,.8)'; ctx.font='12px -apple-system,sans-serif'; ctx.textAlign='center'; ctx.fillText('t = '+f.t.toFixed(2)+' s',demoCanvas.width/2,demoCanvas.height-12); ctx.textAlign='left';
+    i+=2; requestAnimationFrame(step); })();
+}
+
+/* =========================================================================
+   SAMPLING real video (with live detection overlay)
+   ========================================================================= */
+function seek(t){ return new Promise(res=>{ const h=()=>{ video.removeEventListener('seeked',h); res(); }; video.addEventListener('seeked',h); try{video.currentTime=t;}catch(_){res();} }); }
+async function sampleVideo(){
+  const dur=await ensureDuration(video); if(!isFinite(dur)||dur<=0){toast('Could not read clip duration.');return null;}
+  const W=Math.min(360,video.videoWidth||360),H=Math.round(W*((video.videoHeight||3)/(video.videoWidth||4)))||270;
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H; const cx=cv.getContext('2d',{willReadFrequently:true});
+  const n=clamp(Math.floor(dur*30),12,600),dt=dur/n,thr=+$('thrFrac').value/100;
+  const rp={x:State.roi.x*W,y:State.roi.y*H,w:State.roi.w*W,h:State.roi.h*H};
+  const dwInfo=getGray(cx,rp,150);                     // for downsample width (mm calc)
+  const prog=$('prog'),bar=prog.querySelector('i'); prog.style.display='block'; const frames=[];
+  for(let i=0;i<n;i++){ const t=i*dt; await seek(t); cx.drawImage(video,0,0,W,H);
+    const det=detectPupil(cx,rp,thr);
+    frames.push({t,dia:det.found?det.dia:NaN,area:det.area,contrast:det.contrast,bright:det.bright,cx:det.cx,cy:det.cy,found:det.found,ell:det.ell,axisRatio:det.axisRatio,fill:det.fill,blink:!det.found,_flash:false});
+    try{ drawDetectionOverlay(det.ell,det.found); }catch(_){}
+    bar.style.width=Math.round((i+1)/n*100)+'%'; if(i%6===0) await new Promise(r=>setTimeout(r,0)); }
+  prog.style.display='none'; $('mFrames').textContent='frames: '+n; $('mFps').textContent='~fps: '+(n/dur).toFixed(0);
+  State.meta={roiDownsampleW:dwInfo.w}; return frames;
+}
+
+/* =========================================================================
+   ANALYZE
+   ========================================================================= */
+$('btnAnalyze').onclick=async()=>{
+  if(State.sourceType==='video'||State.sourceType==='webcam'){ if(State.dirty||!State.frames){ const f=await sampleVideo(); if(!f)return; State.frames=f; State.dirty=false; } }
+  if(!State.frames||!State.frames.length){toast('No clip to analyze.');return;}
+  State.manualFlash=null; $('flashVal').textContent='auto'; reanalyze();
+};
+function reanalyze(){ if(!State.frames)return; State.results=analyze(State.frames,State.manualFlash); renderResult(State.results); }
+function detectFlash(t,bright){ const n=bright.length,base=median(bright.slice(0,Math.min(10,n))),sd=std(bright.slice(0,Math.min(10,n)))||1;
+  for(let i=2;i<n-1;i++){ if(bright[i]>base*1.06&&bright[i]>base+3*sd&&bright[i+1]>base*1.05) return i; } return null; }
+/* interpolate the time of a level-crossing between samples for sub-frame timing */
+function crossTime(t,s,i,level){ if(i<=0)return t[i]; const a=s[i-1],b=s[i]; if(a===b)return t[i];
+  const f=clamp((level-a)/(b-a),0,1); return t[i-1]+f*(t[i]-t[i-1]); }
+
+function analyze(frames,manualFlashT){
+  const t=frames.map(f=>f.t),n=frames.length,fps=(n-1)/(t[n-1]-t[0]+1e-9),win=clamp(Math.round(0.10*fps),1,12);
+  const dia=fillNaN(frames.map(f=>f.found?f.dia:NaN)),sm=movingAverage(dia,win);
+  const bright=movingAverage(frames.map(f=>f.bright),win);
+  const detRate=mean(frames.map(f=>f.found?1:0)),contrast=median(frames.map(f=>f.contrast));
+  const blinks=countBlinks(frames);
+  const motion=(std(diff(frames.filter(f=>f.found).map(f=>f.cx)))+std(diff(frames.filter(f=>f.found).map(f=>f.cy))))/2;
+  const noise=std(dia.map((v,i)=>v-sm[i]))||1e-6;
+
+  let flashI=manualFlashT!=null?nearestIdx(t,manualFlashT):detectFlash(t,bright);
+  const preEnd=flashI!=null?Math.max(3,flashI):Math.max(3,Math.floor(n*0.15));
+  const D0=median(sm.slice(0,preEnd));
+  const searchStart=flashI!=null?flashI:0,searchEnd=Math.floor(n*0.9);
+  let miI=clamp(searchStart,0,n-1); for(let i=searchStart;i<=searchEnd;i++) if(sm[i]<sm[miI])miI=i;
+  const Dmin=sm[miI],amp=D0-Dmin,ampPct=D0>1e-6?amp/D0*100:0;
+
+  let onsetI=flashI!=null?flashI:0;
+  if(amp>0){ for(let i=miI;i>=(flashI!=null?flashI:0);i--){ if(sm[i]>=D0-0.10*amp){ onsetI=i; break; } } }
+  // sub-frame onset & flash crossing times
+  const onsetT = amp>0 ? crossTime(t,sm,Math.min(onsetI+1,n-1),D0-0.10*amp) : t[onsetI];
+  let flashT=flashI!=null?t[flashI]:null;
+  if(flashI!=null&&flashI>0){ const base=median(bright.slice(0,Math.max(3,flashI))); flashT=crossTime(t,bright,flashI,base*1.06); }
+  const latency=flashT!=null?Math.max(0,onsetT-flashT):null;
+
+  let mcv=0; for(let i=onsetI+1;i<=miI;i++){ const dv=(sm[i]-sm[i-1])/((t[i]-t[i-1])||1e-6); if(dv<mcv)mcv=dv; }
+  const mcvPct=D0>1e-6?-mcv/D0*100:0;
+
+  const fit=fitExp(t,sm,miI,n-1); const C=fit?fit.C:median(sm.slice(Math.floor(n*0.9))),recAmp=Math.max(1e-6,C-Dmin);
+  let t75=null; const thr75=Dmin+0.75*recAmp; for(let i=miI;i<n;i++) if(sm[i]>=thr75){ t75=t[i]-t[miI]; break; }
+  const redilTau=fit?fit.tau:null;
+
+  const snr=amp/noise, react=clamp(ampPct/40,0,1)*60+clamp(mcvPct/30,0,1)*40;
+  const valid=detRate>=0.55&&contrast>=0.05&&amp>0&&ampPct<95&&D0>0.02&&(miI>onsetI);
+  const q=scoreQuality({detRate,contrast,snr,flash:flashI!=null,motion,valid,blinks});
+  return {t,dia,sm,bright,n,fps,flashI,onsetI,miI,D0,Dmin,C,amp,ampPct,latency,flashT,onsetT,mcvPct,t75,redilTau,
+    react,detRate,contrast,motion,snr,blinks,valid,quality:q,frames};
+}
+function countBlinks(frames){ let c=0,run=0; for(const f of frames){ if(!f.found){ run++; } else { if(run>=2)c++; run=0; } } if(run>=2)c++; return c; }
+
+/* separable nonlinear least squares: s=C - A*exp(-(t-t0)/tau) */
+function fitExp(t,s,i0,iEnd){ if(iEnd-i0<4)return null; const t0=t[i0];
+  function solve(tau){ let s00=0,s01=0,s11=0,b0=0,b1=0; for(let i=i0;i<=iEnd;i++){ const e=Math.exp(-(t[i]-t0)/tau),f1=-e,y=s[i]; s00+=1;s01+=f1;s11+=f1*f1;b0+=y;b1+=f1*y; }
+    const det=s00*s11-s01*s01; if(Math.abs(det)<1e-12)return null; const C=(b0*s11-b1*s01)/det,A=(s00*b1-s01*b0)/det;
+    let sse=0; for(let i=i0;i<=iEnd;i++){ const m=C-A*Math.exp(-(t[i]-t0)/tau); sse+=(s[i]-m)**2; } return {C,A,tau,sse}; }
+  const span=t[iEnd]-t0; if(span<=0)return null; const loT=Math.max(0.05,span/400),hiT=span*2; let best=null;
+  for(let k=0;k<=44;k++){ const tau=loT*Math.pow(hiT/loT,k/44),r=solve(tau); if(r&&r.A>0&&(!best||r.sse<best.sse))best=r; }
+  if(!best)return null; let a=best.tau/1.6,b=best.tau*1.6; const gr=(Math.sqrt(5)-1)/2; let c=b-gr*(b-a),d=a+gr*(b-a),fc=solve(c),fd=solve(d);
+  for(let it=0;it<40&&fc&&fd;it++){ if(fc.sse<fd.sse){b=d;d=c;fd=fc;c=b-gr*(b-a);fc=solve(c);} else {a=c;c=d;fc=fd;d=a+gr*(b-a);fd=solve(d);} }
+  const cand=[best,fc,fd].filter(r=>r&&r.A>0).sort((x,y)=>x.sse-y.sse)[0]; if(!cand)return null; return {C:cand.C,A:cand.A,tau:cand.tau,t0}; }
+
+const RANK={Good:0,Fair:1,Poor:2},worse=(a,b)=>RANK[b]>RANK[a]?b:a;
+function scoreQuality(m){ if(!m.valid)return{level:'Poor',reasons:['no clear pupil constriction was detected']};
+  let lvl='Good'; const reasons=[];
+  if(m.detRate<0.7){ reasons.push('pupil not detected in many frames'); lvl=worse(lvl,'Fair'); if(m.detRate<0.5)lvl='Poor'; }
+  if(m.contrast<0.08){ reasons.push('low pupil/iris contrast (dark iris or dim light)'); lvl=worse(lvl,'Fair'); }
+  if(m.snr<5){ reasons.push('very low signal-to-noise'); lvl='Poor'; } else if(m.snr<9){ reasons.push('moderate signal-to-noise'); lvl=worse(lvl,'Fair'); }
+  if(!m.flash){ reasons.push('light flash not detected — latency unavailable'); lvl=worse(lvl,'Fair'); }
+  if(m.motion>0.03){ reasons.push('eye/ROI motion (gaze drift)'); lvl=worse(lvl,'Fair'); if(m.motion>0.08)lvl='Poor'; }
+  if(m.blinks>0) reasons.push(m.blinks+' blink'+(m.blinks>1?'s':'')+' detected &amp; excluded');
+  return {level:lvl,reasons}; }
+
+/* =========================================================================
+   mm calibration helpers
+   ========================================================================= */
+function mmPerFrac(){ // pupil mm = diaFrac * mmPerFrac()
+  const irisMM=clamp(+$('irisMM').value||11.7,5,15), fill=clamp(+$('irisFill').value||80,40,100)/100;
+  return irisMM/fill; }                 // ROI-width(mm) = iris / fill ;  diaFrac is fraction of ROI width
+function sizeText(frac){ if($('useMm').checked) return (frac*mmPerFrac()).toFixed(2)+' mm';
+  return (frac*100).toFixed(1)+'% ROI'; }
+
+/* =========================================================================
+   RENDER
+   ========================================================================= */
+function classify(ampPct,valid){ if(!valid||ampPct==null)return{cls:'v-none',txt:'indeterminate'};
+  if(ampPct>=25)return{cls:'v-good',txt:'briskly reactive'}; if(ampPct>=10)return{cls:'v-warn',txt:'sluggish / reduced'}; return{cls:'v-bad',txt:'minimal / non-reactive'}; }
+const CONFCLS={Good:'v-good',Fair:'v-warn',Poor:'v-bad'};
+function renderResult(r){ $('emptyResult').classList.add('hidden'); $('resultBody').classList.remove('hidden');
+  const poor=r.quality.level==='Poor'||!r.valid,v=classify(r.ampPct,r.valid);
+  $('ampVal').textContent=r.valid?r.ampPct.toFixed(1):'—';
+  $('subLabel').textContent=r.valid&&$('useMm').checked?`pupil ${sizeText(r.D0)} → ${sizeText(r.Dmin)}`:'peak pupil constriction';
+  const vd=$('verdict'); vd.className='verdict '+v.cls; vd.textContent=v.txt;
+  const cb=$('confBadge'); cb.className='conf '+CONFCLS[r.quality.level]; cb.textContent='confidence: '+r.quality.level;
+  $('mLat').textContent=r.latency!=null?(r.latency*1000).toFixed(0)+' ms':'—';
+  $('mMcv').textContent=r.valid?r.mcvPct.toFixed(1)+' %/s':'—';
+  $('mT75').textContent=r.t75!=null?r.t75.toFixed(2)+' s':'—';
+  $('mBase').textContent=r.valid?sizeText(r.D0):'—';
+  $('mDet').textContent=(r.detRate*100).toFixed(0)+'%';
+  $('mBlink').textContent=r.blinks;
+  const sl=$('flashSlider'); sl.min=r.t[0].toFixed(2); sl.max=r.t[r.n-1].toFixed(2); sl.step=((r.t[r.n-1]-r.t[0])/200).toFixed(3);
+  sl.value=(r.flashI!=null?r.t[r.flashI]:r.t[0]).toFixed(2);
+  $('flashVal').textContent=(State.manualFlash!=null?'manual ':r.flashI!=null?'auto ':'none ')+(r.flashI!=null?r.t[r.flashI].toFixed(2)+' s':'');
+  drawChart(r);
+  const interp=$('interp');
+  if(poor){ interp.className='interp bad';
+    interp.innerHTML='⚠ <b>Low-confidence / indeterminate.</b> PupilTrace could not measure a reliable reflex. Reasons:'+reasonsHTML(r.quality.reasons)+
+      '<div style="margin-top:6px">Fixes: tighten the circle on one eye, brighten the flash &amp; darken the room, raise the <b>pupil-contrast</b> slider for dark irises, reduce motion, or set the <b>flash time</b> manually.</div>';
+  }else{ const extra=r.quality.reasons.length?('<div style="margin-top:6px">Notes:'+reasonsHTML(r.quality.reasons)+'</div>'):'';
+    interp.className='interp'+(r.quality.level==='Fair'?' warn':'');
+    interp.innerHTML=`Pupil constricted <b>${r.ampPct.toFixed(1)}%</b> `+($('useMm').checked?`(${sizeText(r.D0)}→${sizeText(r.Dmin)}) `:'')+
+      `${r.latency!=null?`at <b>${(r.latency*1000).toFixed(0)} ms</b> latency`:`(flash unknown ⇒ no latency)`}, peak velocity <b>${r.mcvPct.toFixed(1)} %/s</b>, `+
+      `75% redilation in <b>${r.t75!=null?r.t75.toFixed(2)+' s':'—'}</b> (τ≈${r.redilTau?r.redilTau.toFixed(2)+' s':'—'}). `+
+      `Reactivity index <b>${r.react.toFixed(0)}/100</b>; detection ${(r.detRate*100).toFixed(0)}%, contrast ${r.contrast.toFixed(2)}. ${extra}`+
+      `<div style="margin-top:6px"><i>Illustrative only — true pupillometry uses calibrated infrared imaging.</i></div>`; }
+}
+function reasonsHTML(rs){ return '<ul>'+rs.map(x=>'<li>'+x+'</li>').join('')+'</ul>'; }
+
+let chartTx=null;
+function drawChart(r){ const cv=$('chart'),ctx=cv.getContext('2d'),W=cv.width,H=cv.height,pad={l:54,r:18,t:18,b:40};
+  ctx.clearRect(0,0,W,H); const x0=pad.l,x1=W-pad.r,y0=H-pad.b,y1=pad.t,tMin=r.t[0],tMax=r.t[r.n-1];
+  const norm=v=>r.D0>1e-6?v/r.D0*100:0,yMin=Math.max(20,Math.min(norm(r.Dmin)-12,55)),yMax=112;
+  const X=t=>x0+(t-tMin)/(tMax-tMin)*(x1-x0),Y=p=>y0+(p-yMin)/(yMax-yMin)*(y1-y0); chartTx={x0,x1,tMin,tMax};
+  // blink shading
+  ctx.fillStyle='rgba(217,195,160,.35)'; let s=null;
+  for(let i=0;i<r.n;i++){ const b=r.frames[i].blink; if(b&&s==null)s=i; if((!b||i==r.n-1)&&s!=null){ const xa=X(r.t[s]),xb=X(r.t[Math.max(s,i-1)]); ctx.fillRect(xa,y1,Math.max(2,xb-xa),y0-y1); s=null; } }
+  ctx.strokeStyle='#efedf6'; ctx.fillStyle='#8b88a3'; ctx.font='11px -apple-system,sans-serif'; ctx.textAlign='right'; ctx.textBaseline='middle';
+  for(let p=Math.ceil(yMin/20)*20;p<=110;p+=20){ const y=Y(p); ctx.beginPath(); ctx.moveTo(x0,y); ctx.lineTo(x1,y); ctx.stroke(); ctx.fillText(p+'%',x0-8,y); }
+  ctx.textAlign='center'; ctx.textBaseline='top'; const span=tMax-tMin,stepT=span>8?2:1;
+  for(let ss=Math.ceil(tMin);ss<=tMax;ss+=stepT){ const x=X(ss); ctx.strokeStyle='#f6f4fb'; ctx.beginPath(); ctx.moveTo(x,y1); ctx.lineTo(x,y0); ctx.stroke(); ctx.fillStyle='#8b88a3'; ctx.fillText(ss+'s',x,y0+6); }
+  ctx.strokeStyle='#d6d2e6'; ctx.beginPath(); ctx.moveTo(x0,y1); ctx.lineTo(x0,y0); ctx.lineTo(x1,y0); ctx.stroke();
+  ctx.setLineDash([4,4]); ctx.strokeStyle='#ddd8ec'; const yb=Y(100); ctx.beginPath(); ctx.moveTo(x0,yb); ctx.lineTo(x1,yb); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle='#cbd6df'; for(let i=0;i<r.n;i++){ if(!isFinite(r.dia[i])||r.frames[i].blink)continue; ctx.beginPath(); ctx.arc(X(r.t[i]),Y(norm(r.dia[i])),1.5,0,7); ctx.fill(); }
+  ctx.strokeStyle='#5a3fb8'; ctx.lineWidth=2; ctx.beginPath(); for(let i=0;i<r.n;i++){ const x=X(r.t[i]),y=Y(norm(r.sm[i])); i?ctx.lineTo(x,y):ctx.moveTo(x,y); } ctx.stroke();
+  if(r.redilTau){ ctx.strokeStyle='#cc3b3b'; ctx.lineWidth=2; ctx.setLineDash([6,4]); ctx.beginPath(); let f=true;
+    for(let t=r.t[r.miI];t<=tMax;t+=(tMax-tMin)/300){ const m=r.C-(r.C-r.Dmin)*Math.exp(-(t-r.t[r.miI])/r.redilTau); const x=X(t),y=Y(norm(m)); f?(ctx.moveTo(x,y),f=false):ctx.lineTo(x,y); } ctx.stroke(); ctx.setLineDash([]); }
+  const vline=(tt,col)=>{ if(tt==null)return; const x=X(tt); ctx.strokeStyle=col; ctx.lineWidth=1.5; ctx.beginPath(); ctx.moveTo(x,y1); ctx.lineTo(x,y0); ctx.stroke(); };
+  vline(r.flashT,'#e0792f'); vline(r.onsetT,'#7a3ff2');
+  if(r.valid){ const xm=X(r.t[r.miI]); ctx.strokeStyle='#1f9d57'; ctx.beginPath(); ctx.moveTo(xm,y1); ctx.lineTo(xm,y0); ctx.stroke();
+    ctx.fillStyle='#1f9d57'; ctx.beginPath(); ctx.arc(xm,Y(norm(r.Dmin)),4,0,7); ctx.fill();
+    if(r.t75!=null){ const x75=X(r.t[r.miI]+r.t75); ctx.setLineDash([2,3]); ctx.beginPath(); ctx.moveTo(x75,y1); ctx.lineTo(x75,y0); ctx.stroke(); ctx.setLineDash([]); }
+    ctx.fillStyle='#1f9d57'; ctx.font='bold 12px -apple-system,sans-serif'; ctx.textAlign='center'; ctx.fillText('−'+r.ampPct.toFixed(0)+'%',xm,Y(norm(r.Dmin))+14); }
+  ctx.fillStyle='#8b88a3'; ctx.font='11px -apple-system,sans-serif'; ctx.textAlign='center'; ctx.fillText('time (s)  →  pupil diameter (% of baseline) — click chart to set flash time',(x0+x1)/2,H-12);
+}
+$('chart').addEventListener('click',e=>{ if(!State.results||!chartTx)return; const r=$('chart').getBoundingClientRect();
+  const sx=(e.clientX-r.left)*($('chart').width/r.width),{x0,x1,tMin,tMax}=chartTx,tt=tMin+(sx-x0)/(x1-x0)*(tMax-tMin);
+  if(tt<tMin||tt>tMax)return; State.manualFlash=clamp(tt,tMin,tMax); reanalyze(); });
+$('flashSlider').oninput=()=>{ State.manualFlash=+$('flashSlider').value; reanalyze(); };
+$('btnFlashAuto').onclick=()=>{ State.manualFlash=null; reanalyze(); };
+
+/* =========================================================================
+   SESSION + anisocoria + export
+   ========================================================================= */
+$('btnSave').onclick=()=>{ const r=State.results; if(!r||!r.valid){toast('Only valid measurements can be saved.');return;}
+  State.session.push({src:State.sourceLabel,eye:$('eyeSel').value,amp:r.ampPct,lat:r.latency,mcv:r.mcvPct,baseFrac:r.D0,mm:$('useMm').checked?r.D0*mmPerFrac():null,conf:r.quality.level}); renderSession(); toast('Measurement saved.'); };
+$('btnClearSess').onclick=()=>{ State.session=[]; renderSession(); };
+function renderSession(){ const box=$('sessionBox'),tb=$('sessBody'); if(!State.session.length){ box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  tb.innerHTML=State.session.map((m,i)=>`<tr><td>${i+1}</td><td>${m.eye||'—'}</td><td>${escapeHtml(m.src)}</td>
+    <td class="num">${m.amp.toFixed(1)}</td><td class="num">${m.lat!=null?(m.lat*1000).toFixed(0):'—'}</td>
+    <td class="num">${m.mm!=null?m.mm.toFixed(2)+'mm':(m.baseFrac*100).toFixed(0)+'%'}</td><td>${m.conf}</td>
+    <td><button class="btn sm" data-del="${i}" style="padding:2px 7px">✕</button></td></tr>`).join('');
+  tb.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ State.session.splice(+b.dataset.del,1); renderSession(); });
+  const amps=State.session.map(m=>m.amp),mu=mean(amps),sd=std(amps);
+  $('sessSum').innerHTML=`Mean constriction <b>${mu.toFixed(1)}%</b> ± ${sd.toFixed(1)}% (SD), n=${amps.length}. <span class="chip">${classify(mu,true).txt}</span>`;
+  // anisocoria: compare latest Left vs latest Right
+  const L=[...State.session].reverse().find(m=>m.eye==='Left'),Rt=[...State.session].reverse().find(m=>m.eye==='Right'),ab=$('anisoBox');
+  if(L&&Rt){ ab.classList.remove('hidden');
+    const dmm=(L.mm!=null&&Rt.mm!=null)?Math.abs(L.mm-Rt.mm):null, dfrac=Math.abs(L.baseFrac-Rt.baseFrac)/Math.max(L.baseFrac,Rt.baseFrac)*100;
+    const ampAsym=Math.abs(L.amp-Rt.amp);
+    ab.innerHTML=`👁️ <b>Anisocoria check:</b> baseline L ${L.mm!=null?L.mm.toFixed(2)+'mm':(L.baseFrac*100).toFixed(0)+'%'} vs `+
+      `R ${Rt.mm!=null?Rt.mm.toFixed(2)+'mm':(Rt.baseFrac*100).toFixed(0)+'%'} `+
+      `→ difference ${dmm!=null?'<b>'+dmm.toFixed(2)+' mm</b>':(dfrac.toFixed(0)+'% relative')}`+
+      `${dmm!=null&&dmm>=0.5?' <span class="chip" style="color:#cc3b3b">≥0.5&nbsp;mm — notable</span>':''}. `+
+      `Constriction asymmetry ${ampAsym.toFixed(1)} percentage-points. <i>(amplitude asymmetry can indicate an afferent/efferent defect)</i>`;
+  } else { ab.classList.add('hidden'); }
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+$('btnCsv').onclick=()=>{ const r=State.results,f=State.frames; if(!r)return;
+  let csv='t_s,pupil_diaFrac,smoothed,pct_of_baseline,pupil_mm,brightness,found,blink,contrast,axisRatio\n';
+  for(let i=0;i<r.n;i++){ const fr=f[i]; csv+=`${r.t[i].toFixed(4)},${isFinite(fr.dia)?fr.dia.toFixed(5):''},${r.sm[i].toFixed(5)},`+
+    `${(r.sm[i]/r.D0*100).toFixed(2)},${$('useMm').checked&&isFinite(fr.dia)?(fr.dia*mmPerFrac()).toFixed(3):''},`+
+    `${fr.bright.toFixed(1)},${fr.found?1:0},${fr.blink?1:0},${fr.contrast.toFixed(4)},${(fr.axisRatio||0).toFixed(3)}\n`; }
+  download('pupiltrace_signal.csv',csv,'text/csv'); };
+$('btnJson').onclick=()=>{ const r=State.results; if(!r)return;
+  download('pupiltrace_report.json',JSON.stringify({ tool:'PupilTrace v2',generated:new Date().toISOString(),source:State.sourceLabel,
+    frames:r.n,approx_fps:+r.fps.toFixed(2),valid:r.valid,confidence:r.quality.level,quality_notes:r.quality.reasons,
+    constriction_amplitude_pct:r.valid?+r.ampPct.toFixed(2):null,latency_ms:r.latency!=null?+(r.latency*1000).toFixed(0):null,
+    max_constriction_velocity_pct_s:+r.mcvPct.toFixed(2),redilation_75pct_s:r.t75!=null?+r.t75.toFixed(3):null,redilation_tau_s:r.redilTau!=null?+r.redilTau.toFixed(3):null,
+    baseline_pupil_mm:$('useMm').checked?+(r.D0*mmPerFrac()).toFixed(2):null,min_pupil_mm:$('useMm').checked?+(r.Dmin*mmPerFrac()).toFixed(2):null,
+    reactivity_index_0_100:+r.react.toFixed(1),pupil_detection_rate:+r.detRate.toFixed(3),blinks_rejected:r.blinks,
+    pupil_iris_contrast:+r.contrast.toFixed(3),motion_index:+r.motion.toFixed(4),
+    flash_time_s:r.flashT!=null?+r.flashT.toFixed(3):null,flash_mode:State.manualFlash!=null?'manual':'auto',
+    classification:classify(r.ampPct,r.valid).txt,
+    disclaimer:'Educational prototype. Not a medical device. Not clinically validated. Not the proprietary NPi.'
+  },null,2),'application/json'); };
+$('btnPng').onclick=()=>{ const a=document.createElement('a'); a.download='pupiltrace_chart.png'; a.href=$('chart').toDataURL('image/png'); a.click(); };
+function download(name,text,mime){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:mime})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); }
+
+$('btnReset').onclick=resetAll;
+function resetAll(){ stopStream(); State.frames=null; State.results=null; State.sourceType=null; State.dirty=true; State.manualFlash=null;
+  video.removeAttribute('src'); video.srcObject=null; video.load(); video.style.display='block'; demoCanvas.style.display='none'; clearOverlay();
+  roiBox.style.display='none'; stageHint.style.display='grid'; $('btnAnalyze').disabled=true;
+  $('resultBody').classList.add('hidden'); $('emptyResult').classList.remove('hidden');
+  $('mDur').textContent='duration: —'; $('mFrames').textContent='frames: —'; $('mFps').textContent='~fps: —'; }
+let toastTimer=null;
+function toast(msg){ const el=$('toast'); el.textContent=msg; el.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('show'),2600); }
+</script>
+</body>
+</html>
