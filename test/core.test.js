@@ -28,3 +28,15 @@ test('non-reactive pupil: no latency is reported', () => {
   C.simulateClip({ profile: 'nonreactive', fps: 30, T: 4, seed: 22, render: f => { const d = C.detectPupil(f.img, 150, 150, { prior }); if (d.found) prior = { x: d.cx, y: d.cy }; fr.push(Object.assign({ t: f.t }, d)); } });
   const r = C.analyze(fr); assert.ok(r.ampPct < 5); assert.strictEqual(r.latency, null);
 });
+
+test('round 3: oval pupil from a side view is sized by area and the mm scale corrects the angle', () => {
+  const sc = C.makeScene({ seed: 9, yawDeg: 40 }), dPx = 40;
+  const img = C.renderEye(sc, { dPx }, C.mulberry32(9));
+  const d = C.detectPupil(img, sc.S, sc.S);
+  const eq = dPx * Math.sqrt(sc.squash);
+  assert.ok(d.found, d.why);
+  assert.ok(Math.abs(d.dPx - eq) / eq < 0.01, 'dEq ' + d.dPx + ' vs ' + eq);
+  assert.ok(Math.abs(d.aspect - sc.squash) < 0.03, 'aspect ' + d.aspect);
+  const mm = d.dPx * C.HVID_MM / (2 * d.irisR), mmTrue = dPx / sc.pxPerMm;
+  assert.ok(Math.abs(mm - mmTrue) / mmTrue < 0.02, 'mm ' + mm + ' vs ' + mmTrue);
+});

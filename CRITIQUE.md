@@ -95,3 +95,23 @@ early because two onset shapes fitted almost equally well; model averaging fixed
   it did not remove the bias on abrupt onsets (still ~30%), so the limitation is stated in the README
   rather than hidden.
 - (1), (3), (4) are documented as limitations; (1) needs a lab with an infrared pupillometer.
+
+## Round 3 critique (harsher)
+
+1. **Every simulated pupil was a perfect circle seen straight on.** A phone held slightly to the side makes the pupil and iris look oval. The circle fit then throws away a large share of edge points, reports a wrong size and flickers between found and not found. Tested: 25° off-axis gave a latency bias of +153 ± 157 ms; 40° gave a 23% size error and a 38% mm error.
+2. **The mm scale mixed directions.** The iris was measured along horizontal rays, but the pupil as a circle. With the camera to the side, the horizontal iris shrinks and the pupil does not shrink the same way.
+3. **Irregular pupils** (after eye surgery, or iris tissue changes) were never tested: a circle fit misreads them by about 3.6%.
+4. **Hippus was a token 0.04 mm.** Real spontaneous pupil oscillation can be several times larger. With ±0.15 mm, latency scattered by about ±60–75 ms and, in a first 8-clip check, the 95% interval covered the truth in only 6 of 8 clips (75%), because the likelihood interval treated slow wobble as independent noise.
+5. **A flexible outline must not accept a closed eye.** (Found while fixing 1: the first version of the outline fit called a lash line a pupil.)
+
+## Round 3 responses
+
+| # | Change | Evidence (validation/round3.js, 40 clips per model) |
+|---|---|---|
+| 1 | The renderer can turn the camera to the side (`yawDeg`) and draw irregular outlines (`irreg`). The detector fits the pupil outline as radius vs angle: a circle plus an oval term, plus two more harmonics only when they clearly fit better (BIC). RANSAC still rejects lid, lash and glint points; the rays are cast again from the corrected centre. Diameter is area-equivalent. | 25°: size error 4.1% → 0.12%, latency bias +153 ± 157 → −10 ± 20 ms, CI coverage 75% → 100%. 40°: 22.9% → 0.21% size, 38% → −0.3% mm |
+| 2 | mm scale now divides the iris radius by the pupil radius along the same rays, so the side view squashes both alike. | 40° mm error 38% → −0.3% |
+| 3 | Covered by the outline fit. | Size error 3.6% → 0.14%; mm stays 3.5% off (the iris scale reads one direction), which is smaller than the ±4% person-to-person spread of iris size |
+| 4 | The likelihood bound now uses an effective sample size from the residuals' lag-1 autocorrelation. A new check measures how much the pupil wandered before the flash; above 10% of the response the result gets a note. Hippus amplitude and two frequencies are simulator options. | Coverage 6/8 before → 16/16 after with ±0.15 mm hippus; latency spread stays about ±56 ms because hippus is physiology, so the README says to average several flashes |
+| 5 | Outlines flatter than 0.6 or with more than 15% higher-harmonic raggedness are rejected. | Closed-eye unit test passes |
+
+Full 132-clip validation re-run with the new fit: overall latency −3 ± 13 ms (was −2 ± 13), CI coverage 93% (was 94%), diameter error 0.14% (was 0.13%), lid clips latency +6 ± 14 → −1 ± 8 ms. `run.js --check` passes.

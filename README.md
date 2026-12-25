@@ -18,7 +18,8 @@ the evidence. Headline changes:
   constriction model to the raw diameters: mean error **−2 ± 13 ms** across 132 test videos.
 - **Works on dark irises.** v2.0's threshold locked onto a dark-brown iris instead of the pupil. v3
   separates grey levels into pupil, iris, skin and sclera classes and finds the pupil edge with
-  sub-pixel rays and a RANSAC circle fit that ignores the glint, lashes and a drooping lid.
+  sub-pixel rays and a RANSAC outline fit (circle plus oval) that ignores the glint, lashes and a
+  drooping lid, and still works when the camera is off to one side.
 - **Blinks are rejected, not measured.** v2.0's simulator told its analysis where the blinks were;
   on real video a half-closed lid was read as a tiny pupil, i.e. a huge "constriction". v3 rejects
   blinks from the data alone.
@@ -46,8 +47,10 @@ video frame → grey eye box (≤150 px)
   │ 4-class k-means on grey levels (pupil, iris, skin, sclera) → threshold between the two darkest
   │ morphological opening → dark component nearest the previous pupil centre
   │ 72 rays from its centre → sub-pixel pupil-edge crossings ("starburst")
-  │ RANSAC circle (rejects points from the glint, lashes or eyelid) → least-squares refit
-  │ iris edge on near-horizontal rays → mm scale (iris = 11.7 mm)
+  │ outline r(angle) = circle + oval (+ 2 more harmonics if they clearly fit better), by RANSAC
+  │   (rejects points from the glint, lashes or eyelid) → re-centre, cast rays again, refit
+  │ diameter = area-equivalent; flat (< 0.6) or ragged outlines are rejected as lids
+  │ iris edge on near-horizontal rays, divided by the pupil radius on the same rays → mm scale (iris = 11.7 mm)
   ▼
 per-frame diameter → blink rejection (missing runs ± 2 frames, Hampel filter, local robust line)
   ▼
@@ -55,6 +58,7 @@ flash time = half-way point of the brightness step (sub-frame)
 constriction model: D0 → D0 + δ at the flash → D0 + δ − A·(1 − e^{−(t−t0)/τ})^k
   k ∈ {1,2,3} fitted separately, onset model-averaged with Akaike weights
 latency = t0 − flash ; 95% CI = union of profile-likelihood intervals for plausible k, ± ¼ frame
+  (n shrunk to an effective n when the residuals are correlated, e.g. by hippus)
 max constriction velocity from the fitted model ; redilation: exponential fit, 75% recovery time
 ```
 
@@ -72,24 +76,31 @@ banding, camera auto-exposure, a flash landing between frames, and a blink, acro
 
 | Condition | Latency error (mean ± SD), v2.0 → v3 | Constriction error (median), v2.0 → v3 |
 |---|---|---|
-| Light iris | +190 ± 117 ms → +4 ± 4 ms | 55.6 → 0.0 points |
-| Brown iris | +139 ± 87 ms → 0 ± 6 ms | 13.1 → 0.1 |
-| Dark-brown iris | +2,731 ms (iris detected as pupil) → +1 ± 11 ms | 27.0 → 0.2 |
-| Very dark iris | +2,746 ms → −15 ± 19 ms | 12.4 → 0.2 |
-| 60 fps | +1,482 ms → −8 ± 15 ms | 39.9 → 0.1 |
-| Upper lid over the top of the pupil | +95 ± 16 ms → +6 ± 14 ms | 46.1 → 0.4 |
-| **No blink, light/brown iris (v2.0's best case)** | **+92 ± 32 ms → −1 ± 12 ms** | 0.4 → 0.1 |
-| All 132 clips | — → −2 ± 13 ms | 21.4 → 0.1 |
+| Light iris | +183 ± 115 ms → +2 ± 10 ms | 54.6 → 0.0 points |
+| Brown iris | +142 ± 82 ms → −2 ± 11 ms | 20.5 → 0.1 |
+| Dark-brown iris | +2,729 ms (iris detected as pupil) → −4 ± 11 ms | 21.7 → 0.2 |
+| Very dark iris | +2,744 ms → −9 ± 21 ms | 14.1 → 0.1 |
+| 60 fps | +1,490 ms → −4 ± 13 ms | 37.7 → 0.1 |
+| Upper lid over the top of the pupil | +91 ± 19 ms → −1 ± 8 ms | 45.0 → 0.4 |
+| **No blink, light/brown iris (v2.0's best case)** | **+93 ± 32 ms → −3 ± 14 ms** | 0.4 → 0.1 |
+| All 132 clips | — → −3 ± 13 ms | 21.2 → 0.1 |
 
-v3 also: latency 95% interval contains the truth in 94% of reactive clips; flash timed to a median
-2.8 ms; baseline pupil in mm within a median 0.01 mm; no latency reported for non-reactive pupils.
+v3 also: latency 95% interval contains the truth in 93% of reactive clips (median width 24 ms); flash timed to a median
+2.7 ms; baseline pupil in mm within a median 0.01 mm; no latency reported for non-reactive pupils.
 
 **End to end through a real video file.** In headless Chrome, rendered frames were recorded with
 `MediaRecorder` into a VP8 WebM, loaded back as a video and analysed through `requestVideoFrameCallback`:
 latency 229–233 ms in four runs and 214 ms in one (true 230 ms), constriction 38.0% (true 38.3%),
 baseline 5.19 mm (true 5.20 mm).
 
-The renderer draws a perfectly circular pupil and a regular iris, so these errors are a best case.
+**Round 3 (`node validation/round3.js`)** adds a camera off to one side, an irregular pupil outline and
+strong hippus. With the camera 40° to the side the old circle fit was 23% off on size and 38% off in mm;
+the outline fit is 0.2% and 0.3% off. At 25° the old fit's latency bias was +153 ± 157 ms; now −10 ± 20 ms.
+An irregular outline (±6%) drops from 3.6% to 0.1% size error, though the mm value stays 3.5% off
+because the iris scale reads the pupil along one direction. Strong hippus (±0.15 mm) spreads latency by
+±56 ms; the interval now widens to cover it (100% coverage) and the app warns.
+
+The renderer still draws a regular iris and simple lighting, so these errors are a best case.
 The decisive test is against an infrared pupillometer on real eyes.
 
 ## 4. Running it
@@ -118,9 +129,13 @@ Tests: `npm test` (unit tests) and `npm run validate` (the full validation, abou
 - **Visible light and dark irises:** v3 works in the simulation down to very dark irises, but real
   dark-brown irises under visible light can have far less contrast than the renderer; infrared imaging
   is what clinical devices use.
-- **Onset shape:** for very abrupt (exponential) onsets at 30 fps the peak velocity is under-estimated
-  by about a third; the instantaneous peak of an abrupt onset can't be resolved from 30 frames a second.
-- **Very dark irises** give a small early latency bias (about −15 ms) in the simulation.
+- **Onset shape:** very abrupt (exponential) onsets at 30 fps give a latency bias of about −7 ms and a
+  peak-velocity error of about 9% in 6 test clips; the instantaneous peak can't be resolved from 30 frames a second.
+- **Very dark irises** give a small early latency bias (about −9 ± 21 ms) in the simulation.
+- **Hippus** (spontaneous pupil oscillation) is real physiology, not detector error; it limits latency
+  precision to tens of ms per trial. Average several flashes per eye.
+- **The mm scale assumes an 11.7 mm iris.** Real irises vary by about ±0.5 mm between adults (±4%),
+  which is larger than any detector error here.
 - **Phone cameras** adjust exposure and focus automatically; lock them if your camera app allows.
 - **Not validated** against a reference pupillometer, and does not compute the proprietary NPi.
 

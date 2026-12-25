@@ -7,7 +7,7 @@
   else root.PupilCore = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const VERSION = '3.0.0';
+  const VERSION = '3.1.0';
   const HVID_MM = 11.7; // mean horizontal visible iris diameter
 
   /* ---------------- utilities ---------------- */
@@ -46,7 +46,9 @@
   const IRIS = { light: 150, brown: 95, dark: 62, verydark: 45 };
   function makeScene(o) {
     const s = Object.assign({ S: 150, irisGray: IRIS.brown, pupilGray: 16, scleraGray: 205, skinGray: 170, irisR: 55,
-      lidOpen: 52, lowOpen: 48, glint: true, lashes: true, gaze: true, noise: 5, blur: 0.8, jpegStep: 0, flashGain: 0.25, ae: true, seed: 1 }, o);
+      lidOpen: 52, lowOpen: 48, glint: true, lashes: true, gaze: true, noise: 5, blur: 0.8, jpegStep: 0, flashGain: 0.25, ae: true,
+      yawDeg: 0, irreg: null, seed: 1 }, o);
+    s.squash = Math.cos(s.yawDeg * Math.PI / 180); // camera off to the side: the eye disc looks narrower horizontally
     const rng = mulberry32(s.seed ^ 0x9e3779b9);
     s.lashX = Array.from({ length: 14 }, (_, k) => -0.75 + 1.5 * k / 13 + (rng() - 0.5) * 0.05);
     s.lashLen = s.lashX.map(() => 7 + rng() * 7); s.lashTilt = s.lashX.map(() => (rng() - 0.5) * 0.5);
@@ -58,14 +60,15 @@
     const lit = 1 + sc.flashGain * (st.lit || 0), gain = st.gain == null ? 1 : st.gain, blink = st.blink || 0;
     const up0 = sc.lidOpen * (1 - blink) - blink * (sc.lowOpen + 4);       // upper lid height above centre
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const dx = x + 0.5 - cx, dy = y + 0.5 - cy, r = Math.hypot(dx, dy), nx = dx / Ri;
+      const dx0 = x + 0.5 - cx, dy = y + 0.5 - cy, dx = dx0 / sc.squash, r = Math.hypot(dx, dy), nx = dx0 / Ri;
       const yUp = cy - up0 + 22 * nx * nx, yLo = cy + sc.lowOpen - 16 * nx * nx;
       const open = Math.min(cov(yUp - (y + 0.5)), cov((y + 0.5) - yLo));
       const ang = Math.atan2(dy, dx); let tex = 1;
       for (let k = 0; k < 5; k++) tex += sc.texAmp / 5 * Math.sin((7 + 5 * k) * ang + sc.texPhase[k]);
       tex *= 1 - 0.35 * clamp((r - 0.82 * Ri) / (0.18 * Ri), 0, 1);       // limbal darkening
       let v = sc.irisGray * tex;
-      v = v + (sc.pupilGray - v) * cov(r - Rp);                            // pupil
+      let Rpa = Rp; if (sc.irreg) for (const [k, a, ph] of sc.irreg) Rpa += Rp * a * Math.cos(k * ang + ph); // irregular outline
+      v = v + (sc.pupilGray - v) * cov(r - Rpa);                           // pupil
       const eye = sc.scleraGray + (v - sc.scleraGray) * cov(r - Ri);       // iris inside sclera
       let p = sc.skinGray + (eye - sc.skinGray) * open;
       if (sc.lashes) for (let k = 0; k < sc.lashX.length; k++) {          // lashes hang from the upper lid edge
@@ -98,19 +101,23 @@
     const sc = makeScene(Object.assign({ seed: c.seed }, c.scene || {}));
     const tF = c.tFlash != null ? c.tFlash : 1.4 + 0.2 * rng(), n = Math.round(c.T * c.fps), Texp = 0.9 / c.fps;
     const blinkAt = c.blinkAt === undefined ? null : (c.blinkAt != null ? c.blinkAt : null);
+    // hippus: slow spontaneous pupil oscillation; true → 0.04 mm at 0.4 Hz, or { amp (mm), f (Hz) }
+    const hp = c.hippus === true ? { amp: 0.04, f: 0.4 } : c.hippus || null, hph = rng() * 6.283;
+    const hip = t => hp ? hp.amp * Math.sin(2 * Math.PI * hp.f * t + hph) + (hp.f2 ? hp.amp * 0.6 * Math.sin(2 * Math.PI * hp.f2 * t + 2 * hph) : 0) : 0;
+    const eqF = Math.sqrt(sc.squash * (1 + 0.5 * (sc.irreg || []).reduce((a, q) => a + q[1] * q[1], 0))); // area-equivalent / physical diameter in px
     const frames = [];
     for (let i = 0; i < n; i++) {
-      const t = i / c.fps, dMm = plrDiameter(P, tF, t) + (c.hippus ? 0.04 * Math.sin(2 * Math.PI * 0.4 * t) : 0);
+      const t = i / c.fps, dMm = plrDiameter(P, tF, t) + hip(t);
       const lit = clamp((t + Texp / 2 - tF) / Texp, 0, 1);
       let gain = 1; if (sc.ae && t > tF + 0.1) gain = 1 / (1 + 0.8 * sc.flashGain * (1 - Math.exp(-(t - tF - 0.1) / 0.25)));
       let blink = 0; if (blinkAt != null) { const u = t - blinkAt; blink = u < 0 ? 0 : u < 0.08 ? u / 0.08 : u < 0.23 ? 1 - (u - 0.08) / 0.15 : 0; }
       const gx = sc.gaze ? 5 * Math.sin(t * 0.9) : 0, gy = sc.gaze ? 3 * Math.sin(t * 0.6 + 1) : 0;
       const st = { dPx: dMm * sc.pxPerMm, lit, gain, blink, gx, gy, glx: 1.5 * Math.sin(t * 1.3), gly: Math.cos(t) };
       const img = renderEye(sc, st, rng);
-      frames.push({ t, img: c.keepImages || c.render ? img : null, truth: { dMm, dPx: st.dPx, blink, cx: sc.S / 2 + gx, cy: sc.S / 2 + gy } });
+      frames.push({ t, img: c.keepImages || c.render ? img : null, truth: { dMm, dPx: st.dPx, dPxEq: st.dPx * eqF, blink, cx: sc.S / 2 + gx, cy: sc.S / 2 + gy } });
       if (c.render) { c.render(frames[i], i); if (!c.keepImages) frames[i].img = null; }
     }
-    return { frames, scene: sc, profile: P, tFlash: tF, fps: c.fps, truth: plrTruth(P, tF, c.T), blinkAt };
+    return { frames, scene: sc, profile: P, tFlash: tF, fps: c.fps, truth: Object.assign(plrTruth(P, tF, c.T), { eqF, mmEqFactor: eqF / Math.sqrt(sc.squash) }), blinkAt };
   }
 
   /* ---------------- detector ---------------- */
@@ -138,13 +145,44 @@
     const D = det3(M); if (Math.abs(D) < 1e-9) return null;
     const sol = [0, 1, 2].map(k => det3(M.map((row, i) => row.map((v, j) => j === k ? b[i] : v))) / D);
     const cx = sol[0] / 2, cy = sol[1] / 2, r2 = sol[2] + cx * cx + cy * cy; return r2 > 0 ? { cx, cy, r: Math.sqrt(r2) } : null; }
+  /** Solve the normal equations of a small linear least-squares problem (rows: [features...], y). */
+  function lsq(X, y, w) { const p = X[0].length, A = Array.from({ length: p }, () => new Float64Array(p + 1));
+    for (let i = 0; i < X.length; i++) { const wi = w ? w[i] : 1; for (let a = 0; a < p; a++) { A[a][p] += wi * X[i][a] * y[i]; for (let b = 0; b < p; b++) A[a][b] += wi * X[i][a] * X[i][b]; } }
+    for (let c = 0; c < p; c++) { let piv = c; for (let r = c + 1; r < p; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r; [A[c], A[piv]] = [A[piv], A[c]];
+      if (Math.abs(A[c][c]) < 1e-12) return null; for (let r = 0; r < p; r++) if (r !== c) { const f = A[r][c] / A[c][c]; for (let k = c; k <= p; k++) A[r][k] -= f * A[c][k]; } }
+    return Array.from({ length: p }, (_, c) => A[c][p] / A[c][c]); }
+  const harmRow = (a, H) => { const r = [1]; for (let k = 1; k <= H; k++) r.push(Math.cos(k * a), Math.sin(k * a)); return r; };
+  const harmEval = (c, a) => { let v = c[0]; for (let k = 1; 2 * k < c.length; k++) v += c[2 * k - 1] * Math.cos(k * a) + c[2 * k] * Math.sin(k * a); return v; };
+  /**
+   * Pupil outline as a radius-vs-angle curve r(a) = c0 + Σ (ck cos ka + sk sin ka), fitted to starburst edge points.
+   * Handles oval pupils (camera off-axis: 2nd harmonic) and mildly irregular ones (3rd, 4th) where a circle cannot.
+   * RANSAC on the 2-harmonic model rejects lid, lash and glint points; the inliers are refitted with 4 harmonics.
+   */
+  function fitOutline(polar, seed) {
+    const rng = mulberry32(seed), n = polar.length; if (n < 12) return null; let best = null;
+    for (let it = 0; it < 120; it++) { const idx = new Set(); while (idx.size < 6) idx.add((rng() * n) | 0);
+      const sub = [...idx].map(i => polar[i]), c = lsq(sub.map(p => harmRow(p.a, 2)), sub.map(p => p.r)); if (!c || c[0] <= 1) continue;
+      const inl = polar.filter(p => Math.abs(harmEval(c, p.a) - p.r) < 1.0); if (!best || inl.length > best.length) best = inl; }
+    if (!best || best.length < 10) return null;
+    // 2 harmonics (circle + oval) unless 4 harmonics fit clearly better (BIC), which keeps round pupils as steady as a circle fit
+    const fitH = pts => { const y = pts.map(p => p.r), c2 = lsq(pts.map(p => harmRow(p.a, 2)), y); if (!c2) return null; if (pts.length < 30) return c2;
+      const c4 = lsq(pts.map(p => harmRow(p.a, 4)), y); if (!c4) return c2; const rss = c => pts.reduce((a, p) => a + (harmEval(c, p.a) - p.r) ** 2, 0) + 1e-9;
+      return pts.length * Math.log(rss(c2) / rss(c4)) > 4 * Math.log(pts.length) ? c4 : c2; };
+    let c = fitH(best); if (!c) return null;
+    let inl = polar.filter(p => Math.abs(harmEval(c, p.a) - p.r) < 0.9); if (inl.length >= 10) { const c2 = fitH(inl); if (c2) c = c2; }
+    inl = polar.filter(p => Math.abs(harmEval(c, p.a) - p.r) < 0.9);
+    let area = 0, minR = Infinity; for (let k = 0; k < 360; k++) { const r = harmEval(c, 2 * Math.PI * k / 360); minR = Math.min(minR, r); area += 0.5 * r * r * (2 * Math.PI / 360); }
+    if (!(minR > 0.5)) return null;
+    const m2 = c.length > 4 ? Math.hypot(c[3], c[4]) : 0, hi = c.length > 5 ? Math.hypot(...c.slice(5)) / c[0] : 0;
+    return { c, inliers: inl.length, dEq: 2 * Math.sqrt(area / Math.PI), aspect: (c[0] - m2) / (c[0] + m2), irregular: hi, shift: [c[1], c[2]] };
+  }
   /**
    * Detect the pupil in a grey ROI (Float32Array w×h). Threshold → opening → component nearest the prior
    * centre → rays from its centre find sub-pixel pupil-edge points (starburst) → RANSAC circle, which
    * ignores edge points created by the glint, lashes or an eyelid → least-squares refit on inliers.
    */
   function detectPupil(g, w, h, opts) {
-    const o = Object.assign({ thrFrac: 0.5, prior: null, rays: 72, seed: 1 }, opts);
+    const o = Object.assign({ thrFrac: 0.5, prior: null, rays: 72, seed: 1, model: 'outline' }, opts);
     // grey-level classes by 1-D k-means (pupil, iris, skin, sclera); threshold between the two darkest
     const cls = kmeans1d(g, [quantile(g, 0.02), quantile(g, 0.25), quantile(g, 0.6), quantile(g, 0.95)]);
     const p1 = cls[0], p50 = median(g), thr = cls[0] + o.thrFrac * (cls[1] - cls[0]);
@@ -166,11 +204,15 @@
     const pupL = median(inside), irisL = median(ann), edge = (pupL + irisL) / 2, contrast = (irisL - pupL) / 255;
     if (!(contrast > 0.025)) return fail('pupil and iris too similar');
     // starburst rays
-    const pts = [], rMax = Math.min(2.2 * rEq + 4, 0.6 * w);
-    for (let k = 0; k < o.rays; k++) { const a = 2 * Math.PI * k / o.rays, ca = Math.cos(a), sa = Math.sin(a); let prev = bilinear(g, w, h, best.cx, best.cy);
-      for (let r = Math.max(1, 0.25 * rEq); r < rMax; r += 0.25) { const v = bilinear(g, w, h, best.cx + r * ca, best.cy + r * sa); if (!Number.isFinite(v)) break;
-        if (prev < edge && v >= edge) { const f = (edge - prev) / (v - prev || 1), rr = r - 0.25 + 0.25 * f; pts.push([best.cx + rr * ca, best.cy + rr * sa]); break; } prev = v; } }
+    const rMax = Math.min(2.2 * rEq + 4, 0.6 * w);
+    const burst = (x0, y0) => { const out = [];
+      for (let k = 0; k < o.rays; k++) { const a = 2 * Math.PI * k / o.rays, ca = Math.cos(a), sa = Math.sin(a); let prev = bilinear(g, w, h, x0, y0);
+        for (let r = Math.max(1, 0.25 * rEq); r < rMax; r += 0.25) { const v = bilinear(g, w, h, x0 + r * ca, y0 + r * sa); if (!Number.isFinite(v)) break;
+          if (prev < edge && v >= edge) { const f = (edge - prev) / (v - prev || 1), rr = r - 0.25 + 0.25 * f; out.push({ x: x0 + rr * ca, y: y0 + rr * sa, a, r: rr }); break; } prev = v; } }
+      return out; };
+    const P0 = burst(best.cx, best.cy), pts = P0.map(p => [p.x, p.y]);
     if (pts.length < 12) return fail('too few edge points');
+    if (o.model === 'outline') return finishOutline(g, w, h, best, P0, burst, o, contrast, bright, fail);
     // RANSAC circle
     const rng = mulberry32(o.seed); let bestIn = null;
     for (let it = 0; it < 80; it++) { const s = [pts[(rng() * pts.length) | 0], pts[(rng() * pts.length) | 0], pts[(rng() * pts.length) | 0]]; const c = fitCircle(s);
@@ -190,6 +232,30 @@
     const found = inlierFrac >= 0.4 && c.r >= 2 && c.r < 0.45 * w;
     return { found, why: found ? '' : 'pupil edge not circular (blink, lid or lashes)', cx: c.cx, cy: c.cy, r: c.r, dPx: 2 * c.r, diaFrac: 2 * c.r / w,
       irisR, contrast, inlierFrac, bright, edgePts: pts.length };
+  }
+
+  function irisEdges(g, w, h, cx, cy, r0) { const out = [];
+    for (const side of [0, Math.PI]) for (let da = -0.6; da <= 0.6001; da += 0.1) { const a = side + da, ca = Math.cos(a), sa = Math.sin(a); let bestGrad = 0, br = NaN;
+      for (let r = 1.4 * r0; r < 0.5 * w; r += 0.5) { const v1 = bilinear(g, w, h, cx + (r - 1.5) * ca, cy + (r - 1.5) * sa), v2 = bilinear(g, w, h, cx + (r + 1.5) * ca, cy + (r + 1.5) * sa);
+        if (!Number.isFinite(v2) || !Number.isFinite(v1)) break; if (v2 - v1 > bestGrad) { bestGrad = v2 - v1; br = r; } }
+      if (bestGrad > 25) out.push({ a, r: br }); }
+    return out; }
+  function finishOutline(g, w, h, best, P0, burst, o, contrast, bright, fail) {
+    let fit = fitOutline(P0, o.seed), cx = best.cx, cy = best.cy, P = P0;
+    if (!fit) return fail('no consistent outline');
+    // recentre on the fitted outline (1st harmonic = offset of the ray origin) and cast the rays again
+    for (let pass = 0; pass < 2 && Math.hypot(fit.shift[0], fit.shift[1]) > 0.3; pass++) {
+      const nx = cx + fit.shift[0], ny = cy + fit.shift[1], P2 = burst(nx, ny), f2 = P2.length >= 12 ? fitOutline(P2, o.seed + pass + 1) : null;
+      if (!f2 || f2.inliers < fit.inliers * 0.9) break; cx = nx; cy = ny; P = P2; fit = f2; }
+    const inlierFrac = fit.inliers / o.rays, r0 = fit.c[0];
+    // iris scale: compare iris and pupil radii along the same rays, so a sideways camera squashes both alike
+    const ie = irisEdges(g, w, h, cx, cy, r0), ratios = ie.map(e => e.r / harmEval(fit.c, e.a)).filter(Number.isFinite);
+    const irisR = ratios.length >= 6 ? median(ratios) * fit.dEq / 2 : NaN;
+    // a real pupil seen from up to ~50° off-axis is no flatter than 0.6, and is nearly smooth; a lash line or lid crease is not
+    const plausible = fit.aspect >= 0.6 && fit.irregular < 0.15;
+    const found = inlierFrac >= 0.4 && fit.dEq >= 4 && fit.dEq < 0.9 * w && plausible;
+    return { found, why: found ? '' : plausible ? 'pupil edge not consistent (blink, lid or lashes)' : 'outline too flat or ragged to be a pupil (blink or lid)', cx: cx + fit.shift[0], cy: cy + fit.shift[1], r: fit.dEq / 2, dPx: fit.dEq, diaFrac: fit.dEq / w,
+      aspect: fit.aspect, irisR, contrast, inlierFrac, bright, edgePts: P.length, outline: fit.c };
   }
 
   /* ---------------- analysis ---------------- */
@@ -233,7 +299,13 @@
         for (const tau of taus) { const r = evalFit(t0, tau, k); if (!best || r.sse < best.sse) best = r; if (!prof.has(key) || r.sse < prof.get(key)) prof.set(key, r.sse); } }
       if (!best) continue;
       for (let t0 = best.t0 - 0.006; t0 <= best.t0 + 0.006; t0 += 0.0005) for (let tau = best.tau * 0.85; tau <= best.tau * 1.15; tau *= 1.01) { const r = evalFit(t0, tau, k); if (r.sse < best.sse) best = r; }
-      const lim = best.sse * (1 + 3.84 / Math.max(1, idx.length - 5)); let lo = Infinity, hi = -Infinity;
+      // residuals that run in long same-sign stretches (hippus, slow drift) carry less information than white noise:
+      // shrink n to an effective n from their lag-1 autocorrelation before setting the likelihood bound
+      const res = idx.map(i => { const u = t[i] - best.t0; return y[i] - (D0 + (t[i] >= tf ? best.delta : 0) - (u > 0 ? best.A * Math.pow(1 - Math.exp(-u / best.tau), best.k) : 0)); });
+      let num = 0, den = 0; for (let j = 0; j < res.length; j++) { den += res[j] * res[j]; if (j) num += res[j] * res[j - 1]; }
+      const rho = Math.max(0, Math.min(0.9, den > 0 ? num / den : 0)), nEff = Math.max(8, idx.length * (1 - rho) / (1 + rho));
+      best.rho = rho; best.nEff = nEff;
+      const lim = best.sse * (1 + 3.84 / Math.max(1, nEff - 5)); let lo = Infinity, hi = -Infinity;
       for (const [key, v] of prof) if (v <= lim) { lo = Math.min(lo, key / 1000); hi = Math.max(hi, key / 1000); }
       best.t0CI = [Math.min(lo, best.t0) - 0.002, Math.max(hi, best.t0) + 0.002]; perK[k] = best; }
     const ks = Object.keys(perK).map(Number); if (!ks.length) return null;
@@ -292,6 +364,9 @@
     const near = []; for (let i = Math.max(0, miI - 2); i <= Math.min(n - 1, miI + 2); i++) if (Number.isFinite(d[i])) near.push(d[i]);
     res.Dmin = near.length ? mean(near) : sm[miI];
     res.ampPx = res.D0 - res.Dmin; res.ampPct = res.ampPx / res.D0 * 100;
+    // spontaneous wobble before the flash (hippus, gaze or focus changes), relative to the response size
+    { const pre = sm.filter((v, i) => Number.isFinite(v) && t[i] >= tF - 1.2 && t[i] < tF - 0.05); res.baselineWobblePct = pre.length >= 5 && res.ampPx > 0 ? (Math.max(...pre) - Math.min(...pre)) / res.ampPx * 100 : NaN; }
+    { const asp = frames.filter((f, i) => valid[i] && f.aspect).map(f => f.aspect); res.aspect = asp.length ? median(asp) : NaN; }
     // constriction model fit → latency and maximum constriction velocity
     let iFit = miI; for (let i = 0; i <= miI; i++) if (t[i] > tF && Number.isFinite(sm[i]) && sm[i] <= res.D0 - o.fitFrac * res.ampPx) { iFit = i; break; }
     res.tFitEnd = t[iFit];
@@ -330,10 +405,12 @@
     if (r.fps < 25) { reasons.push('low frame rate (' + r.fps.toFixed(0) + ' fps): latency and velocity are less precise'); lvl = worse(lvl, 'Fair'); }
     if (r.snr < 4) { reasons.push('constriction is small compared with frame-to-frame noise'); lvl = worse(lvl, 'Fair'); }
     if (r.latencyCI && r.latencyCI[1] - r.latencyCI[0] > 0.1) { reasons.push('latency is uncertain (95% CI wider than 100 ms)'); lvl = worse(lvl, 'Fair'); }
+    if (r.baselineWobblePct > 10) { reasons.push('the pupil was already changing size before the flash (by ' + r.baselineWobblePct.toFixed(0) + '% of the response): hippus, a gaze shift or refocusing makes the onset less certain; keep the gaze on a far target'); lvl = worse(lvl, 'Fair'); }
+    if (r.aspect < 0.85) reasons.push('the pupil looks oval (width/height ' + r.aspect.toFixed(2) + '), so the camera is to one side; size is measured from the area and the mm scale corrects for the angle');
     if (r.blinks > 0) reasons.push(r.blinks + ' blink' + (r.blinks > 1 ? 's' : '') + ' detected and excluded');
     return { level: lvl, reasons };
   }
 
   return { VERSION, HVID_MM, PROFILES, IRIS, mulberry32, mean, sd, median, quantile, mad, plrDiameter, plrTruth, makeScene, renderEye, simulateClip,
-    detectPupil, analyze, fitConstriction, detectFlash, downsample, blurImg };
+    detectPupil, fitOutline, analyze, fitConstriction, detectFlash, downsample, blurImg };
 });
