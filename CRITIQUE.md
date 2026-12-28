@@ -147,3 +147,16 @@ Tested on 48 rendered clips (brisk and sluggish pupils whose true onset shape is
 | to 100% | −15 ± 3 | −41 ± 7 | −15 ± 16 | +4 ± 2 | +12 ± 2 | +23 ± 8 |
 
 The current window is the best of the three. The early reading appears only when the true shape is k = 2 and the response is slow: then the data fit k = 3 almost as well, and in some clips k = 3 wins, which moves the onset earlier. Picking a favourite shape would remove the bias in this simulator but would only be tuning to it, since the onset shape of real pupils is not known. So this is left as a documented limit; the 95% interval contained the true latency in all 48 clips at the current setting, and the multi-flash average from round 4 keeps that interval honest.
+
+## Round 5 critique, continued (found by looking at the app, not the numbers)
+
+2. **A blink was counted as a second flash.** In the brisk demo (one flash, one blink), the new multi-flash summary said "2 flashes found … flash 2: not usable". A blink brightens the eye box for a moment because skin covers the dark iris, which looks like a light step.
+3. **Two trimmed frames were counted as a blink.** The same demo reported 2 blinks for 1 real blink: two ordinary frames, removed as mild outliers before the flash, were counted as a blink.
+4. **Validation tables printed "−0".**
+
+## Round 5 responses, continued
+
+- (2) A flash now has to stay lit: brightness must hold at least 30% of the step for 0.05–0.45 s afterwards (camera auto-exposure pulls it down, so not 50%). A blink falls back within that window. New unit test on the demo clip; the 4-flash validation still finds 4 of 4 flashes in every clip.
+- (3) A run of rejected frames counts as a blink only if the pupil was lost or read more than 15% off its local median in it. The demo now reports 1 blink.
+- (4) Formatters print 0, not −0. `run.js` now keeps the round 3 and round 4 sections when it rewrites RESULTS.md (it had dropped them).
+- The full 132-clip validation was re-run. The simulator has drawn one extra random number per clip since round 4, so every clip's noise changed: overall latency is now −2 ± 14 ms (was −3 ± 13), interval coverage still 93%, and `run.js --check` passes. README tables use the new run.

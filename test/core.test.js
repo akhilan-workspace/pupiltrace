@@ -49,3 +49,10 @@ test('round 4: a flash train is split and averaged', () => {
   assert.strictEqual(r.flashes.length, 2);
   assert.ok(Math.abs(r.latency - sim.truth.meanLatency) < 0.03, 'lat ' + r.latency);
 });
+
+test('round 5: a blink after a single flash is not counted as a second flash', () => {
+  let prior = null; const fr = [];
+  C.simulateClip({ profile: 'brisk', fps: 30, T: 6, blinkAt: 4.6, seed: 0x51 + 5 * 13 + 30, scene: { irisGray: C.IRIS.brown, noise: 6, blur: 1, jpegStep: 3 }, render: f => {
+    const d = C.detectPupil(f.img, 150, 150, { prior }); if (d.found) prior = { x: d.cx, y: d.cy }; fr.push(Object.assign({ t: f.t }, d)); } });
+  assert.strictEqual(C.analyzeTrain(fr, {}).flashes.length, 1);
+});

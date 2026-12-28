@@ -346,7 +346,11 @@
     valid = hampel(t, dRaw, valid);
     valid = localLineFilter(t, dRaw, valid);
     // count blinks again on the final mask: runs of ≥ 2 rejected frames (some blinks fool the detector)
-    blinks = 0; for (let i = 0; i < n;) { if (valid[i]) { i++; continue; } let j = i; while (j < n && !valid[j]) j++; if (j - i >= 2) { blinks++; for (let k = i; k < j; k++) blinkMask[k] = true; } i = j; }
+    // a run counts as a blink only if the pupil was lost or read far off in it; two frames trimmed as mild outliers are not a blink
+    const localMed = k => { const w = []; for (let q = Math.max(0, k - 10); q <= Math.min(n - 1, k + 10); q++) if (valid[q]) w.push(dRaw[q]); return w.length ? median(w) : NaN; };
+    blinks = 0; for (let i = 0; i < n;) { if (valid[i]) { i++; continue; } let j = i; while (j < n && !valid[j]) j++;
+      let lost = false; for (let k = i; k < j && !lost; k++) { const m = localMed(k); lost = !frames[k].found || !(Math.abs(dRaw[k] - m) <= 0.15 * m); }
+      if (j - i >= 2 && lost) { blinks++; for (let k = i; k < j; k++) blinkMask[k] = true; } i = j; }
     let d = dRaw.map((v, i) => valid[i] ? v : NaN);
     const res = { version: VERSION, n, t, fps, d, dRaw, used: valid, blinkMask, blinks, detRate: mean(frames.map(f => f.found ? 1 : 0)),
       contrast: median(frames.filter(f => f.found).map(f => f.contrast)), inlier: median(frames.filter(f => f.found).map(f => f.inlierFrac)) };
@@ -408,7 +412,10 @@
     while (s < t.length - 8) { const f = detectFlash(t.slice(s), b.slice(s)); if (!f) break;
       // a camera re-brightening after the light goes off is a slow rise out of an unsettled baseline, not a flash
       const pre = b.filter((v, i) => t[i] >= f.t - 0.5 && t[i] < f.t - 0.04);
-      if (pre.length >= 5 && Math.max(...pre) - Math.min(...pre) < 0.5 * f.step) out.push(f.t);
+      // a blink also brightens the eye box (skin covers the dark iris), but only for a fraction of a second: a flash stays lit
+      const base = median(pre), post = b.filter((v, i) => t[i] >= f.t + 0.05 && t[i] <= f.t + 0.45);
+      const sustained = post.length >= 3 && post.every(v => v >= base + 0.3 * f.step);
+      if (pre.length >= 5 && Math.max(...pre) - Math.min(...pre) < 0.5 * f.step && sustained) out.push(f.t);
       let j = s + f.i; while (j < t.length && t[j] < f.t + (out.length && out[out.length - 1] === f.t ? 1.5 : 0.1)) j++; s = Math.max(j, s + 1); }
     return out; }
   const T975 = [NaN, 12.71, 4.30, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23];

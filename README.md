@@ -76,14 +76,14 @@ banding, camera auto-exposure, a flash landing between frames, and a blink, acro
 
 | Condition | Latency error (mean ± SD), v2.0 → v3 | Constriction error (median), v2.0 → v3 |
 |---|---|---|
-| Light iris | +183 ± 115 ms → +2 ± 10 ms | 54.6 → 0.0 points |
-| Brown iris | +142 ± 82 ms → −2 ± 11 ms | 20.5 → 0.1 |
-| Dark-brown iris | +2,729 ms (iris detected as pupil) → −4 ± 11 ms | 21.7 → 0.2 |
-| Very dark iris | +2,744 ms → −9 ± 21 ms | 14.1 → 0.1 |
-| 60 fps | +1,490 ms → −4 ± 13 ms | 37.7 → 0.1 |
-| Upper lid over the top of the pupil | +91 ± 19 ms → −1 ± 8 ms | 45.0 → 0.4 |
-| **No blink, light/brown iris (v2.0's best case)** | **+93 ± 32 ms → −3 ± 14 ms** | 0.4 → 0.1 |
-| All 132 clips | — → −3 ± 13 ms | 21.2 → 0.1 |
+| Light iris | +202 ± 119 ms → +4 ± 4 ms | 56.2 → 0.0 points |
+| Brown iris | +142 ± 92 ms → −1 ± 11 ms | 25.5 → 0.2 |
+| Dark-brown iris | +2,733 ms (iris detected as pupil) → −5 ± 11 ms | 23.7 → 0.1 |
+| Very dark iris | +2,743 ms → −8 ± 24 ms | 12.5 → 0.1 |
+| 60 fps | +1,492 ms → −5 ± 14 ms | 40.3 → 0.1 |
+| Upper lid over the top of the pupil | +90 ± 17 ms → +1 ± 7 ms | 37.0 → 0.4 |
+| **No blink, light/brown iris (v2.0's best case)** | **+93 ± 32 ms → −4 ± 13 ms** | 0.5 → 0.1 |
+| All 132 clips | — → −2 ± 14 ms | 23.5 → 0.1 |
 
 v3 also: latency 95% interval contains the truth in 93% of reactive clips (median width 24 ms); flash timed to a median
 2.7 ms; baseline pupil in mm within a median 0.01 mm; no latency reported for non-reactive pupils.
@@ -134,9 +134,9 @@ Tests: `npm test` (unit tests) and `npm run validate` (the full validation, abou
 - **Visible light and dark irises:** v3 works in the simulation down to very dark irises, but real
   dark-brown irises under visible light can have far less contrast than the renderer; infrared imaging
   is what clinical devices use.
-- **Onset shape:** very abrupt (exponential) onsets at 30 fps give a latency bias of about −7 ms and a
-  peak-velocity error of about 9% in 6 test clips; the instantaneous peak can't be resolved from 30 frames a second.
-- **Very dark irises** give a small early latency bias (about −9 ± 21 ms) in the simulation.
+- **Onset shape:** very abrupt (exponential) onsets at 30 fps give a latency bias of about −3 ms and a
+  peak-velocity error of about 3% in 6 test clips; the instantaneous peak can't be resolved from 30 frames a second.
+- **Very dark irises** give a small early latency bias (about −8 ± 24 ms) in the simulation.
 - **Hippus** (spontaneous pupil oscillation) is real physiology, not detector error; it limits latency
   precision to tens of ms per trial. Record several flashes in one video (light on ≥ 2 s, ≥ 8 s apart);
   the app averages them.

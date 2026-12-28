@@ -44,7 +44,7 @@ for (let s = 0; s < 2 * SEEDS; s++) jobs.push({ group: 'k1', profile: 'brisk', i
   const t0 = Date.now(), chunks = Array.from({ length: JOBS }, (_, i) => jobs.filter((_, j) => j % JOBS === i));
   const parts = await Promise.all(chunks.map(c => new Promise((res, rej) => { const w = new Worker(__filename, { workerData: { jobs: c } }); w.on('message', res); w.on('error', rej); })));
   const rows = parts.flat(); console.error(`ran ${rows.length} clips in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-  const f = (v, d = 1) => v == null || !isFinite(v) ? '—' : v.toFixed(d), M = (sel, g) => C.mean(rows.filter(sel).map(g).filter(Number.isFinite)),
+  const f = (v, d = 1) => v == null || !isFinite(v) ? '—' : (Math.abs(v) < 0.5 * Math.pow(10, -d) ? 0 : v).toFixed(d), M = (sel, g) => C.mean(rows.filter(sel).map(g).filter(Number.isFinite)),
     MA = (sel, g) => C.median(rows.filter(sel).map(g).filter(Number.isFinite).map(Math.abs)), SDv = (sel, g) => C.sd(rows.filter(sel).map(g).filter(Number.isFinite));
   const reactive = r => r.job.profile !== 'nonreactive';
   const table = (label, sel) => ({ label, n: rows.filter(sel).length,
@@ -77,7 +77,9 @@ for (let s = 0; s < 2 * SEEDS; s++) jobs.push({ group: 'k1', profile: 'brisk', i
     `- **Baseline pupil in mm** from automatic iris calibration (11.7 mm iris): median absolute error ${f(summary.d0mmMabs, 2)} mm.\n` +
     `- **Non-reactive pupils:** constriction measured at about 2% and no latency reported (there is no constriction to time).\n` +
     `\nThis is a rendered simulation: the pupil is a perfect circle and the iris texture is regular, so per-frame diameter errors here are a best case. Real recordings need a comparison against an infrared pupillometer.\n`;
-  fs.writeFileSync(path.join(__dirname, 'RESULTS.md'), md); console.log(md);
+  // keep the sections that round3.js and round4.js appended
+  { const p = path.join(__dirname, 'RESULTS.md'), old = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '', i = old.indexOf('\n## Round 3');
+    fs.writeFileSync(p, md + (i >= 0 ? old.slice(i) : '')); } console.log(md);
   if (CHECK) { const all = groups[groups.length - 1], fails = [];
     if (all.det[1] < 0.95) fails.push('detection ' + all.det[1]); if (Math.abs(all.latBias[1]) > 15) fails.push('latency bias ' + all.latBias[1]);
     if (all.amp[1] > 1.5) fails.push('amplitude error ' + all.amp[1]);
