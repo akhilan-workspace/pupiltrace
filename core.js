@@ -96,7 +96,7 @@
     for (let y = 0; y < s2; y++) for (let x = 0; x < s2; x++) { let a = 0; for (let j = 0; j < f; j++) for (let i = 0; i < f; i++) a += img[(y * f + j) * S + x * f + i]; o[y * s2 + x] = a / (f * f); } return { img: o, S: s2 }; }
   /** Simulate a whole clip: frames carry the image plus the ground truth. */
   function simulateClip(o) {
-    const c = Object.assign({ profile: 'brisk', fps: 30, T: 7, tFlash: null, blinkAt: null, seed: 1, keepImages: false, render: null }, o);
+    const c = Object.assign({ profile: 'brisk', fps: 30, T: 7, tFlash: null, flashes: null, lightOn: Infinity, latJitter: 0, blinkAt: null, seed: 1, keepImages: false, render: null }, o);
     const rng = mulberry32(c.seed), P = Object.assign({}, typeof c.profile === 'string' ? PROFILES[c.profile] : c.profile, c.plr || {});
     const sc = makeScene(Object.assign({ seed: c.seed }, c.scene || {}));
     const tF = c.tFlash != null ? c.tFlash : 1.4 + 0.2 * rng(), n = Math.round(c.T * c.fps), Texp = 0.9 / c.fps;
@@ -105,11 +105,17 @@
     const hp = c.hippus === true ? { amp: 0.04, f: 0.4 } : c.hippus || null, hph = rng() * 6.283;
     const hip = t => hp ? hp.amp * Math.sin(2 * Math.PI * hp.f * t + hph) + (hp.f2 ? hp.amp * 0.6 * Math.sin(2 * Math.PI * hp.f2 * t + 2 * hph) : 0) : 0;
     const eqF = Math.sqrt(sc.squash * (1 + 0.5 * (sc.irreg || []).reduce((a, q) => a + q[1] * q[1], 0))); // area-equivalent / physical diameter in px
+    const FL = c.flashes ? c.flashes.slice() : [tF], Lk = FL.map(() => P.L + c.latJitter * gauss(rng));
     const frames = [];
     for (let i = 0; i < n; i++) {
-      const t = i / c.fps, dMm = plrDiameter(P, tF, t) + hip(t);
-      const lit = clamp((t + Texp / 2 - tF) / Texp, 0, 1);
-      let gain = 1; if (sc.ae && t > tF + 0.1) gain = 1 / (1 + 0.8 * sc.flashGain * (1 - Math.exp(-(t - tF - 0.1) / 0.25)));
+      const t = i / c.fps;
+      // flash train: light k switches on at FL[k] for c.lightOn seconds; the pupil redilates in the dark between flashes
+      let kf = 0; for (let q = 0; q < FL.length; q++) if (t + Texp >= FL[q]) kf = q;
+      const tFk = FL[kf], tOff = tFk + c.lightOn, Pk = Object.assign({}, P, { L: Lk[kf] });
+      let dMm = plrDiameter(Pk, tFk, Math.min(t, tOff)); if (t > tOff) dMm = P.D0 - (P.D0 - dMm) * Math.exp(-(t - tOff) / (0.6 * P.tauR));
+      dMm += hip(t);
+      const lit = clamp((t + Texp / 2 - tFk) / Texp, 0, 1) * (t + Texp / 2 > tOff ? clamp(1 - (t + Texp / 2 - tOff) / Texp, 0, 1) : 1);
+      let gain = 1; if (sc.ae && t > tFk + 0.1) { const on = Math.min(t, tOff) - tFk - 0.1; gain = 1 / (1 + 0.8 * sc.flashGain * (1 - Math.exp(-Math.max(0, on) / 0.25)) * (t > tOff ? Math.exp(-(t - tOff) / 0.25) : 1)); }
       let blink = 0; if (blinkAt != null) { const u = t - blinkAt; blink = u < 0 ? 0 : u < 0.08 ? u / 0.08 : u < 0.23 ? 1 - (u - 0.08) / 0.15 : 0; }
       const gx = sc.gaze ? 5 * Math.sin(t * 0.9) : 0, gy = sc.gaze ? 3 * Math.sin(t * 0.6 + 1) : 0;
       const st = { dPx: dMm * sc.pxPerMm, lit, gain, blink, gx, gy, glx: 1.5 * Math.sin(t * 1.3), gly: Math.cos(t) };
@@ -117,7 +123,7 @@
       frames.push({ t, img: c.keepImages || c.render ? img : null, truth: { dMm, dPx: st.dPx, dPxEq: st.dPx * eqF, blink, cx: sc.S / 2 + gx, cy: sc.S / 2 + gy } });
       if (c.render) { c.render(frames[i], i); if (!c.keepImages) frames[i].img = null; }
     }
-    return { frames, scene: sc, profile: P, tFlash: tF, fps: c.fps, truth: Object.assign(plrTruth(P, tF, c.T), { eqF, mmEqFactor: eqF / Math.sqrt(sc.squash) }), blinkAt };
+    return { frames, scene: sc, profile: P, tFlash: FL[0], flashes: FL, fps: c.fps, truth: Object.assign(plrTruth(P, FL[0], c.T), { eqF, mmEqFactor: eqF / Math.sqrt(sc.squash), latencies: Lk, meanLatency: mean(Lk) }), blinkAt };
   }
 
   /* ---------------- detector ---------------- */
@@ -341,7 +347,7 @@
     valid = localLineFilter(t, dRaw, valid);
     // count blinks again on the final mask: runs of ≥ 2 rejected frames (some blinks fool the detector)
     blinks = 0; for (let i = 0; i < n;) { if (valid[i]) { i++; continue; } let j = i; while (j < n && !valid[j]) j++; if (j - i >= 2) { blinks++; for (let k = i; k < j; k++) blinkMask[k] = true; } i = j; }
-    const d = dRaw.map((v, i) => valid[i] ? v : NaN);
+    let d = dRaw.map((v, i) => valid[i] ? v : NaN);
     const res = { version: VERSION, n, t, fps, d, dRaw, used: valid, blinkMask, blinks, detRate: mean(frames.map(f => f.found ? 1 : 0)),
       contrast: median(frames.filter(f => f.found).map(f => f.contrast)), inlier: median(frames.filter(f => f.found).map(f => f.inlierFrac)) };
     const cxs = frames.filter((f, i) => valid[i]).map(f => f.cx), cys = frames.filter((f, i) => valid[i]).map(f => f.cy);
@@ -350,6 +356,9 @@
     const fl = o.manualFlashT != null ? { t: o.manualFlashT, manual: true } : detectFlash(t, frames.map(f => f.bright));
     res.flashT = fl ? fl.t : null; res.flashManual = !!(fl && fl.manual);
     const tF = res.flashT != null ? res.flashT : t[Math.floor(n * 0.2)];
+    // is the pupil still settling (e.g. recovering from an earlier flash)? change over the last second, relative to the response
+    { const a = d.filter((v, i) => Number.isFinite(v) && t[i] >= tF - 1.0 && t[i] < tF - 0.7), b = d.filter((v, i) => Number.isFinite(v) && t[i] >= tF - 0.3 && t[i] < tF);
+      res.preDriftPx = a.length >= 3 && b.length >= 3 ? median(b) - median(a) : NaN; }
     const pre = d.filter((v, i) => Number.isFinite(v) && t[i] >= tF - 1.0 && t[i] < tF);
     res.D0 = median(pre.length >= 3 ? pre : d.filter((v, i) => Number.isFinite(v) && t[i] < tF));
     const preDiff = []; { let last = null; for (let i = 0; i < n && t[i] < tF; i++) if (Number.isFinite(d[i])) { if (last != null) preDiff.push(d[i] - last); last = d[i]; } }
@@ -394,6 +403,42 @@
     res.valid = res.detRate >= 0.55 && res.ampPx > 0 && res.ampPct < 90;
     res.quality = score(res); return res;
   }
+  /** Every rising light step in the clip (one per flash), at least 1.5 s apart. */
+  function detectFlashes(t, b) { const out = []; let s = 0;
+    while (s < t.length - 8) { const f = detectFlash(t.slice(s), b.slice(s)); if (!f) break;
+      // a camera re-brightening after the light goes off is a slow rise out of an unsettled baseline, not a flash
+      const pre = b.filter((v, i) => t[i] >= f.t - 0.5 && t[i] < f.t - 0.04);
+      if (pre.length >= 5 && Math.max(...pre) - Math.min(...pre) < 0.5 * f.step) out.push(f.t);
+      let j = s + f.i; while (j < t.length && t[j] < f.t + (out.length && out[out.length - 1] === f.t ? 1.5 : 0.1)) j++; s = Math.max(j, s + 1); }
+    return out; }
+  const T975 = [NaN, 12.71, 4.30, 3.18, 2.78, 2.57, 2.45, 2.36, 2.31, 2.26, 2.23];
+  /**
+   * Several flashes in one clip (light on, off, on again...). Each flash is analysed on its own window, then latency
+   * and constriction are averaged. The 95% interval comes from the spread between flashes (t distribution), so slow
+   * pupil wobble (hippus), which differs from flash to flash, is part of the uncertainty rather than hidden.
+   */
+  function analyzeTrain(frames, opts) {
+    const o = Object.assign({ pre: 1.2, post: 4.5 }, opts), t = frames.map(f => f.t);
+    const fl = o.flashes || detectFlashes(t, frames.map(f => f.bright)), per = [];
+    for (let k = 0; k < fl.length; k++) {
+      const lo = Math.max(k ? fl[k - 1] + 1.0 : -Infinity, fl[k] - o.pre), hi = Math.min(k < fl.length - 1 ? fl[k + 1] - 0.2 : Infinity, fl[k] + o.post);
+      const seg = frames.filter(f => f.t >= lo && f.t <= hi); if (seg.length < 20) continue;
+      const r = analyze(seg, Object.assign({}, opts, { manualFlashT: fl[k] }));
+      const settling = r.ampPx > 0 && Math.abs(r.preDriftPx) > 0.1 * r.ampPx; // pupil still moving by >10% of the response before this flash
+      per.push({ flashT: fl[k], latency: r.latency, latencyCI: r.latencyCI, ampPct: r.ampPct, mcvPct: r.mcvPct, D0: r.D0, valid: r.valid && r.latency != null, settling, quality: r.quality.level, blinks: r.blinks });
+    }
+    let ok = per.filter(p => p.valid); const steady = ok.filter(p => !p.settling);
+    const dropped = steady.length >= 2 ? ok.length - steady.length : 0; if (steady.length >= 2) ok = steady;
+    const L = ok.map(p => p.latency), n = L.length;
+    const res = { flashes: fl, per, n, dropped, latency: n ? mean(L) : null, latencySD: n > 1 ? sd(L) : NaN, ampPct: n ? mean(ok.map(p => p.ampPct)) : NaN, mcvPct: n ? mean(ok.map(p => p.mcvPct)) : NaN };
+    if (n >= 3) { const tq = T975[Math.min(n - 1, 10)] || 1.96, h = tq * res.latencySD / Math.sqrt(n); res.latencyCI = [res.latency - h, res.latency + h];
+      // averaging shrinks flash-to-flash scatter but not the uncertainty about the onset's shape, which every flash
+      // shares; so the interval is never narrower than the typical single-flash interval centred on the mean
+      const ci = ok.filter(p => p.latencyCI); if (ci.length) { const lo = median(ci.map(p => p.latency - p.latencyCI[0])), hi = median(ci.map(p => p.latencyCI[1] - p.latency));
+        res.latencyCI = [Math.min(res.latencyCI[0], res.latency - lo), Math.max(res.latencyCI[1], res.latency + hi)]; } }
+    else if (n >= 1) res.latencyCI = [Math.min(...ok.map(p => p.latencyCI ? p.latencyCI[0] : p.latency)), Math.max(...ok.map(p => p.latencyCI ? p.latencyCI[1] : p.latency))];
+    return res;
+  }
   const RANK = { Good: 0, Fair: 1, Poor: 2 }, worse = (a, b) => RANK[b] > RANK[a] ? b : a;
   function score(r) {
     if (!r.valid) return { level: 'Poor', reasons: ['the pupil was not found in enough frames, or no constriction was seen'] };
@@ -412,5 +457,5 @@
   }
 
   return { VERSION, HVID_MM, PROFILES, IRIS, mulberry32, mean, sd, median, quantile, mad, plrDiameter, plrTruth, makeScene, renderEye, simulateClip,
-    detectPupil, fitOutline, analyze, fitConstriction, detectFlash, downsample, blurImg };
+    detectPupil, fitOutline, analyze, analyzeTrain, detectFlashes, fitConstriction, detectFlash, downsample, blurImg };
 });

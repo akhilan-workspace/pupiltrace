@@ -40,3 +40,12 @@ test('round 3: oval pupil from a side view is sized by area and the mm scale cor
   const mm = d.dPx * C.HVID_MM / (2 * d.irisR), mmTrue = dPx / sc.pxPerMm;
   assert.ok(Math.abs(mm - mmTrue) / mmTrue < 0.02, 'mm ' + mm + ' vs ' + mmTrue);
 });
+
+test('round 4: a flash train is split and averaged', () => {
+  let prior = null; const fr = [];
+  const sim = C.simulateClip({ profile: 'brisk', fps: 30, T: 18, flashes: [1.5, 9.5], lightOn: 2, seed: 8, scene: { irisGray: C.IRIS.brown }, render: f => {
+    const d = C.detectPupil(f.img, 150, 150, { prior }); if (d.found) prior = { x: d.cx, y: d.cy }; fr.push(Object.assign({ t: f.t }, d)); } });
+  const r = C.analyzeTrain(fr, {});
+  assert.strictEqual(r.flashes.length, 2);
+  assert.ok(Math.abs(r.latency - sim.truth.meanLatency) < 0.03, 'lat ' + r.latency);
+});

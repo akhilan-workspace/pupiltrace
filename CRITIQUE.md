@@ -115,3 +115,19 @@ early because two onset shapes fitted almost equally well; model averaging fixed
 | 5 | Outlines flatter than 0.6 or with more than 15% higher-harmonic raggedness are rejected. | Closed-eye unit test passes |
 
 Full 132-clip validation re-run with the new fit: overall latency −3 ± 13 ms (was −2 ± 13), CI coverage 93% (was 94%), diameter error 0.14% (was 0.13%), lid clips latency +6 ± 14 → −1 ± 8 ms. `run.js --check` passes.
+
+## Round 4 critique
+
+1. **One flash is one noisy sample.** Round 3 showed hippus alone spreads a single latency by about ±56 ms, and the README's only answer was "average several flashes" while the app could analyse only one.
+2. **A bias was hiding in the averages.** Split by profile, the 132-clip validation shows sluggish pupils read about 9 ms early (−8.9 ± 17.3 ms at 30 fps) while brisk ones are unbiased (+1.4 ± 8.0 ms). The cause: for a slow, small response the data can't tell the onset shapes apart, and when the steeper shape (k = 3) wins the Akaike weighting, the onset moves about 45 ms earlier.
+3. **Turning the light off was never simulated.** A phone torch flashed for 1 s cuts a sluggish constriction short.
+
+## Round 4 responses
+
+| # | Change | Evidence (validation/round4.js, 20 clips of 30 s, 4 flashes 8 s apart, light on 2 s) |
+|---|---|---|
+| 1 | `analyzeTrain` finds every flash (and ignores the camera re-brightening after the light goes off), analyses each on its own window, leaves out flashes where the pupil was still settling, and averages. The UI shows the average and each flash. The simulator gained flash trains (`flashes`, `lightOn`, `latJitter`) with redilation in the dark. | Latency scatter with strong hippus: brisk ±17 → ±5 ms, sluggish ±192 → ±25 ms; all 4 flashes found in every clip; UI test on a 3-flash clip: 231 ms (true 230) |
+| 2 | Not removed: averaging cannot cancel a bias every flash shares (sluggish: −13 ± 16 one flash → −20 ± 7 averaged). Instead the averaged 95% interval is never narrower than a typical single-flash interval, because the onset-shape doubt is shared by all flashes. For sluggish pupils, coverage of the averaged interval went from 40–60% (before this change) to 100%, at the cost of a wider interval. | Same table |
+| 3 | Tested: with the light on only 1 s, sluggish constriction drops from about 17% to 14%. README now says to keep the light on at least 2 s and wait at least 8 s between flashes. | Debug runs in this round |
+
+Still open: the sluggish-pupil early bias. Two attempts were rejected: removing a pre-flash trend made it worse (−49 ms), and a threshold-based onset changes what "latency" means. Real recordings are needed to know which onset shape real pupils follow.

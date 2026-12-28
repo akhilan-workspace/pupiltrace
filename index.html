@@ -352,7 +352,13 @@ async function sampleVideo(){ const dur=await ensureDuration(video); if(!isFinit
 /* ---------- analysis ---------- */
 $('btnAnalyze').onclick=async()=>{ if(State.sourceType==='video'||State.sourceType==='webcam'){ if(State.dirty||!State.frames){ const f=await sampleVideo(); if(!f)return; State.frames=f; State.dirty=false; } }
   if(!State.frames||!State.frames.length){toast('No clip to analyze.');return;} State.manualFlash=null; $('flashVal').textContent='auto'; reanalyze(); };
-function reanalyze(){ if(!State.frames)return; State.results=C.analyze(State.frames,{manualFlashT:State.manualFlash,irisMm:+$('irisMM').value||C.HVID_MM}); renderResult(State.results); }
+function reanalyze(){ if(!State.frames)return; const irisMm=+$('irisMM').value||C.HVID_MM; State.results=C.analyze(State.frames,{manualFlashT:State.manualFlash,irisMm});
+  // several flashes in one recording: analyse each and average (only when the flash was found automatically)
+  State.train=State.manualFlash==null?C.analyzeTrain(State.frames,{irisMm}):null; renderResult(State.results); }
+function trainHTML(){ const tr=State.train; if(!tr||tr.flashes.length<2) return '';
+  const per=tr.per.map((p,i)=>`flash ${i+1}: ${p.valid?Math.round(p.latency*1000)+' ms, '+p.ampPct.toFixed(1)+'%':'not usable'}${p.settling?' (pupil still settling, left out)':''}`).join('; ');
+  return `<div style="margin-top:6px"><b>${tr.flashes.length} flashes found.</b> `+(tr.n?`Averaged over ${tr.n}: latency <b>${Math.round(tr.latency*1000)} ms</b>${tr.latencyCI?` (95% CI ${Math.round(tr.latencyCI[0]*1000)}–${Math.round(tr.latencyCI[1]*1000)})`:''}, constriction <b>${tr.ampPct.toFixed(1)}%</b>. `:'No flash gave a usable response. ')+
+    `The numbers above use the first flash only. Per flash: ${per}. Keep the light on for at least 2 s and wait at least 8 s between flashes.</div>`; }
 const mmOK=r=>$('useMm').checked&&isFinite(r.mmPerPx);
 const sizeText=(r,px)=>mmOK(r)?(px*r.mmPerPx).toFixed(2)+' mm':(px/State.roiW*100).toFixed(1)+'% of box';
 function classify(r){ if(!r.valid)return{cls:'v-none',txt:'indeterminate'}; if(r.ampPct>=25)return{cls:'v-good',txt:'briskly reactive'}; if(r.ampPct>=10)return{cls:'v-warn',txt:'sluggish / reduced'}; return{cls:'v-bad',txt:'minimal / non-reactive'}; }
@@ -379,6 +385,7 @@ function renderResult(r){ $('emptyResult').classList.add('hidden'); $('resultBod
     (r.latency!=null?` with a latency of <b>${(r.latency*1000).toFixed(0)} ms</b>${r.latencyCI?` (95% CI ${f1(r.latencyCI[0]*1000)}–${f1(r.latencyCI[1]*1000)})`:''}`:' (flash not found, so no latency)')+
     `, peak constriction velocity <b>${f1(r.mcvPct)} %/s</b>${isFinite(r.mmPerPx)&&r.fit?` (${(r.fit.mcv*r.mmPerPx).toFixed(1)} mm/s)`:''}, and 75% redilation in <b>${r.t75!=null?r.t75.toFixed(2)+' s':'—'}</b>. `+
     `Latency and velocity come from a constriction model fitted to the raw diameters (averaged over three onset shapes; most weight on k = ${r.fit?r.fit.k:'—'}), so smoothing does not delay them.`+
+    trainHTML()+
     (r.quality.reasons.length?'<div style="margin-top:6px">Notes:'+reasonsHTML(r.quality.reasons)+'</div>':'')+
     (State.timing&&State.sourceType!=='demo'?`<div style="margin-top:6px">Timing: ${State.timing}.</div>`:'')+
     `<div style="margin-top:6px"><i>Educational only: clinical pupillometers use calibrated infrared imaging.</i></div>`+truthHTML(r); }

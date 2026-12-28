@@ -100,6 +100,11 @@ An irregular outline (±6%) drops from 3.6% to 0.1% size error, though the mm va
 because the iris scale reads the pupil along one direction. Strong hippus (±0.15 mm) spreads latency by
 ±56 ms; the interval now widens to cover it (100% coverage) and the app warns.
 
+**Round 4 (`node validation/round4.js`)**: a recording can now hold several flashes, which the app analyses
+one by one and averages. With strong hippus, latency scatter falls from ±17 to ±5 ms (brisk) and from ±192 to
+±25 ms (sluggish). Averaging cannot remove an early bias in sluggish pupils (about −10 to −20 ms, from the
+onset shape being hard to pin down), so the averaged interval keeps the single-flash width for that doubt.
+
 The renderer still draws a regular iris and simple lighting, so these errors are a best case.
 The decisive test is against an infrared pupillometer on real eyes.
 
@@ -133,7 +138,10 @@ Tests: `npm test` (unit tests) and `npm run validate` (the full validation, abou
   peak-velocity error of about 9% in 6 test clips; the instantaneous peak can't be resolved from 30 frames a second.
 - **Very dark irises** give a small early latency bias (about −9 ± 21 ms) in the simulation.
 - **Hippus** (spontaneous pupil oscillation) is real physiology, not detector error; it limits latency
-  precision to tens of ms per trial. Average several flashes per eye.
+  precision to tens of ms per trial. Record several flashes in one video (light on ≥ 2 s, ≥ 8 s apart);
+  the app averages them.
+- **Sluggish pupils read early** by about 10–20 ms in the simulation, because a slow, small onset fits
+  several curve shapes almost equally well.
 - **The mm scale assumes an 11.7 mm iris.** Real irises vary by about ±0.5 mm between adults (±4%),
   which is larger than any detector error here.
 - **Phone cameras** adjust exposure and focus automatically; lock them if your camera app allows.
