@@ -160,3 +160,15 @@ The current window is the best of the three. The early reading appears only when
 - (3) A run of rejected frames counts as a blink only if the pupil was lost or read more than 15% off its local median in it. The demo now reports 1 blink.
 - (4) Formatters print 0, not −0. `run.js` now keeps the round 3 and round 4 sections when it rewrites RESULTS.md (it had dropped them).
 - The full 132-clip validation was re-run. The simulator has drawn one extra random number per clip since round 4, so every clip's noise changed: overall latency is now −2 ± 14 ms (was −3 ± 13), interval coverage still 93%, and `run.js --check` passes. README tables use the new run.
+
+## Round 6 critique
+
+1. **Left-versus-right only compared baseline size.** Latency and constriction differences between eyes (or before and after) had no interval, so a reader couldn't tell a real difference from noise.
+2. **Charts, the eye video and the flash-time slider had no text alternative or label** for screen readers.
+
+## Round 6 responses
+
+| # | Change | Evidence (`validation/compare.js`, 96 pairs of rendered clips) |
+|---|---|---|
+| 1 | `compareMeasurements`: change in latency (each interval turned into a standard error and combined) and in constriction (standard error from pre-flash scatter, shrunk for slow wobble). In the app: save two measurements, pick first and second. | Latency: 0–4% false alarms, a 40 ms difference found in every pair, interval coverage 96–100%. Constriction: the noise-based interval is slightly too narrow (83–96% coverage), so a difference under 1 point is never called a difference; with that rule, 0 false alarms and a drop from 38% to 30% found in every pair |
+| 2 | `role="img"` descriptions on the canvases and a label on the slider. | Scorecard accessibility check passes |

@@ -446,6 +446,35 @@
     else if (n >= 1) res.latencyCI = [Math.min(...ok.map(p => p.latencyCI ? p.latencyCI[0] : p.latency)), Math.max(...ok.map(p => p.latencyCI ? p.latencyCI[1] : p.latency))];
     return res;
   }
+  /**
+   * Standard error of a measurement's constriction (%). The pre-flash diameters give the scatter; slow wobble
+   * (gaze drift, hippus) makes neighbouring frames alike, so the number of frames is shrunk to an effective number
+   * from their lag-1 autocorrelation. D0 averages the pre-flash second, Dmin averages 5 frames.
+   */
+  function ampSE(r) { if (!(r.D0 > 0) || r.flashT == null) return NaN;
+    const pre = []; for (let i = 0; i < r.n; i++) if (Number.isFinite(r.d[i]) && r.t[i] >= r.flashT - 1.0 && r.t[i] < r.flashT) pre.push(r.d[i]);
+    if (pre.length < 6) return NaN; const m = mean(pre), s = sd(pre); let num = 0, den = 0;
+    for (let i = 0; i < pre.length; i++) { den += (pre[i] - m) ** 2; if (i) num += (pre[i] - m) * (pre[i - 1] - m); }
+    const rho = Math.max(0, Math.min(0.95, den ? num / den : 0)), f = (1 - rho) / (1 + rho);
+    const se0 = s / Math.sqrt(Math.max(1, pre.length * f)), seMin = s / Math.sqrt(Math.max(1, 5 * f));
+    return 100 * Math.hypot(se0, seMin) / r.D0; }
+  /**
+   * Compare two measurements (left vs right eye, or before vs after): change in latency and in constriction
+   * (B − A) with 95% intervals. Each latency interval is turned into a standard error (width / 3.92) and the two
+   * are combined as independent; constriction uses the frame-noise standard error.
+   */
+  function compareMeasurements(A, B) {
+    const out = {};
+    if (A.latency != null && B.latency != null && A.latencyCI && B.latencyCI) {
+      const se = Math.hypot((A.latencyCI[1] - A.latencyCI[0]) / 3.92, (B.latencyCI[1] - B.latencyCI[0]) / 3.92), d = B.latency - A.latency;
+      out.latency = { change: d, ci: [d - 1.96 * se, d + 1.96 * se], changed: Math.abs(d) > 1.96 * se, minDetectable: 2.8 * se }; }
+    if (Number.isFinite(A.ampPct) && Number.isFinite(B.ampPct) && Number.isFinite(A.ampSE) && Number.isFinite(B.ampSE)) {
+      const se = Math.hypot(A.ampSE, B.ampSE), d = B.ampPct - A.ampPct;
+      // differences under 1 point are below what lighting differences between two recordings can explain, so they
+      // are never called a change, however tight the interval (the simulation also shows the interval is too narrow)
+      out.amp = { change: d, ci: [d - 1.96 * se, d + 1.96 * se], changed: Math.abs(d) > 1.96 * se && Math.abs(d) >= 1, minMeaningful: 1 }; }
+    return out;
+  }
   const RANK = { Good: 0, Fair: 1, Poor: 2 }, worse = (a, b) => RANK[b] > RANK[a] ? b : a;
   function score(r) {
     if (!r.valid) return { level: 'Poor', reasons: ['the pupil was not found in enough frames, or no constriction was seen'] };
@@ -464,5 +493,5 @@
   }
 
   return { VERSION, HVID_MM, PROFILES, IRIS, mulberry32, mean, sd, median, quantile, mad, plrDiameter, plrTruth, makeScene, renderEye, simulateClip,
-    detectPupil, fitOutline, analyze, analyzeTrain, detectFlashes, fitConstriction, detectFlash, downsample, blurImg };
+    detectPupil, fitOutline, analyze, analyzeTrain, compareMeasurements, ampSE, detectFlashes, fitConstriction, detectFlash, downsample, blurImg };
 });

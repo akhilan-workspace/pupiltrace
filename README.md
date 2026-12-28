@@ -111,6 +111,10 @@ one by one and averages. With strong hippus, latency scatter falls from ±17 to 
 ±25 ms (sluggish). Averaging cannot remove an early bias in sluggish pupils (about −10 to −20 ms, from the
 onset shape being hard to pin down), so the averaged interval keeps the single-flash width for that doubt.
 
+**Round 6 (`node validation/compare.js`)**: two saved measurements (left and right eye, or before and after)
+can be compared. A 40 ms latency difference was found in every one of 24 rendered pairs, with 0–4% false
+alarms when nothing differed; constriction differences under 1 point are not called a difference.
+
 The renderer still draws a regular iris and simple lighting, so these errors are a best case.
 The decisive test is against an infrared pupillometer on real eyes.
 

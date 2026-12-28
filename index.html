@@ -143,8 +143,8 @@
         brow outside. The green circle shows the detected pupil each frame.</p>
         <div class="stage-wrap" id="stage">
           <video id="video" playsinline muted></video>
-          <canvas id="demoCanvas" width="320" height="240"></canvas>
-          <canvas id="overlay"></canvas>
+          <canvas id="demoCanvas" width="320" height="240" role="img" aria-label="Simulated eye video"></canvas>
+          <canvas id="overlay" role="img" aria-label="Eye box and the detected pupil outline"></canvas>
           <div class="roiBox" id="roiBox"></div>
           <div class="stage-hint" id="stageHint">No clip yet — upload, record, or simulate above.</div>
         </div>
@@ -186,14 +186,14 @@
           <div class="metric"><div class="k">Frame rate</div><div class="v" id="mFpsR">—</div></div>
           <div class="metric"><div class="k">Edge visible</div><div class="v" id="mInl">—</div></div>
         </div>
-        <canvas id="chart" width="900" height="420"></canvas>
+        <canvas id="chart" width="900" height="420" role="img" aria-label="Pupil diameter over time with the flash, onset and fitted model marked; the numbers are in the result text"></canvas>
         <div class="legend">
           <span><i style="background:#9aa6b2"></i>measured</span><span><i style="background:#5a3fb8"></i>constriction model</span>
           <span><i style="background:#cc3b3b"></i>redilation fit</span><span><i style="background:#e0792f;height:9px;width:3px"></i>flash</span>
           <span><i style="background:#7a3ff2;height:9px;width:3px"></i>onset</span><span><i style="background:#1f9d57;height:9px;width:3px"></i>min/75%</span>
           <span><i style="background:#d9c3a0;height:9px;width:9px"></i>blink</span>
         </div>
-        <div class="relctl"><span>Flash&nbsp;time:</span><input type="range" id="flashSlider" min="0" max="100" value="0" step="0.1">
+        <div class="relctl"><span>Flash&nbsp;time:</span><input type="range" id="flashSlider" min="0" max="100" value="0" step="0.1" aria-label="Flash time in seconds">
           <span class="chip" id="flashVal">auto</span><button class="btn sm" id="btnFlashAuto">Auto</button></div>
         <div class="interp" id="interp"></div>
         <div class="export-row">
@@ -208,6 +208,12 @@
           <table class="sess"><thead><tr><th>#</th><th>Eye</th><th>Source</th><th class="num">Amp&nbsp;%</th>
             <th class="num">Lat&nbsp;ms</th><th class="num">Base</th><th>Conf.</th><th></th></tr></thead><tbody id="sessBody"></tbody></table>
           <div class="sess-sum" id="sessSum"></div><div class="aniso hidden" id="anisoBox"></div>
+          <div class="compare hidden" id="cmpBox" style="margin-top:10px">
+            <b>Compare two measurements</b> (e.g. left and right eye, or before and after):
+            <label class="optc">first <select id="cmpA" aria-label="First measurement"></select></label>
+            <label class="optc">second <select id="cmpB" aria-label="Second measurement"></select></label>
+            <div id="cmpOut" class="sess-sum" style="margin-top:6px"></div>
+          </div>
           <button class="btn sm" id="btnClearSess" style="margin-top:8px">Clear session</button>
         </div>
       </div>
@@ -421,9 +427,23 @@ $('btnFlashAuto').onclick=()=>{ State.manualFlash=null; reanalyze(); };
 
 /* ---------- session, anisocoria, export ---------- */
 $('btnSave').onclick=()=>{ const r=State.results; if(!r||!r.valid){toast('Only valid measurements can be saved.');return;}
-  State.session.push({src:State.sourceLabel,eye:$('eyeSel').value,amp:r.ampPct,lat:r.latency,mcv:r.mcvPct,mm:isFinite(r.mmPerPx)?r.D0*r.mmPerPx:null,rel:r.D0/State.roiW,conf:r.quality.level}); renderSession(); toast('Measurement saved.'); };
+  State.session.push({src:State.sourceLabel,eye:$('eyeSel').value,amp:r.ampPct,lat:r.latency,mcv:r.mcvPct,mm:isFinite(r.mmPerPx)?r.D0*r.mmPerPx:null,rel:r.D0/State.roiW,conf:r.quality.level,
+    cmp:{latency:r.latency,latencyCI:r.latencyCI,ampPct:r.ampPct,ampSE:C.ampSE(r)}}); renderSession(); toast('Measurement saved.'); };
 $('btnClearSess').onclick=()=>{ State.session=[]; renderSession(); };
-function renderSession(){ const box=$('sessionBox'),tb=$('sessBody'); if(!State.session.length){ box.classList.add('hidden'); return; } box.classList.remove('hidden');
+// compare two saved measurements: change in latency and constriction with 95% intervals
+function renderCompare(){ const box=$('cmpBox'), S=State.session; if(S.length<2){ box.classList.add('hidden'); return; } box.classList.remove('hidden');
+  const fresh=State.cmpN!==S.length; State.cmpN=S.length;
+  for(const [id,def] of [['cmpA',S.length-2],['cmpB',S.length-1]]){ const sel=$(id), keep=!fresh&&sel.value!==''&&+sel.value<S.length?+sel.value:def;
+    sel.innerHTML=S.map((m,i)=>`<option value="${i}">#${i+1} ${m.eye?m.eye+' eye, ':''}${escapeHtml(m.src)}</option>`).join(''); sel.value=keep; }
+  const a=S[+$('cmpA').value], b=S[+$('cmpB').value], out=$('cmpOut');
+  if(a===b){ out.textContent='Pick two different measurements.'; return; }
+  const c=C.compareMeasurements(a.cmp,b.cmp), sg=(v,d)=>(v>0?'+':v<0?'\u2212':'')+Math.abs(v).toFixed(d); let t='';
+  if(c.latency) t+=`Latency changed by <b>${sg(c.latency.change*1000,0)} ms</b> (95% CI ${sg(c.latency.ci[0]*1000,0)} to ${sg(c.latency.ci[1]*1000,0)})`+(c.latency.changed?', a real difference. ':', within the noise. ');
+  else t+='Latency can only be compared when both measurements have one. ';
+  if(c.amp) t+=`Constriction changed by <b>${sg(c.amp.change,1)} points</b>`+(c.amp.changed?', a real difference. ':' (differences under 1 point, or within the noise, are not called a difference). ');
+  t+='Use the same light, distance and room for both.'; out.innerHTML=t; }
+$('cmpA').onchange=$('cmpB').onchange=renderCompare;
+function renderSession(){ const box=$('sessionBox'),tb=$('sessBody'); renderCompare(); if(!State.session.length){ box.classList.add('hidden'); return; } box.classList.remove('hidden');
   tb.innerHTML=State.session.map((m,i)=>`<tr><td>${i+1}</td><td>${m.eye||'—'}</td><td>${escapeHtml(m.src)}</td><td class="num">${m.amp.toFixed(1)}</td><td class="num">${m.lat!=null?(m.lat*1000).toFixed(0):'—'}</td>
     <td class="num">${m.mm!=null?m.mm.toFixed(2)+' mm':(m.rel*100).toFixed(0)+'%'}</td><td>${m.conf}</td><td><button class="btn sm" data-del="${i}" style="padding:2px 7px">✕</button></td></tr>`).join('');
   tb.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{ State.session.splice(+b.dataset.del,1); renderSession(); });

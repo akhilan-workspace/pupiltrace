@@ -56,3 +56,11 @@ test('round 5: a blink after a single flash is not counted as a second flash', (
     const d = C.detectPupil(f.img, 150, 150, { prior }); if (d.found) prior = { x: d.cx, y: d.cy }; fr.push(Object.assign({ t: f.t }, d)); } });
   assert.strictEqual(C.analyzeTrain(fr, {}).flashes.length, 1);
 });
+
+test('round 6: compareMeasurements combines latency intervals and ignores sub-point constriction differences', () => {
+  const A = { latency: 0.23, latencyCI: [0.22, 0.24], ampPct: 38.0, ampSE: 0.05 }, B = { latency: 0.27, latencyCI: [0.26, 0.28], ampPct: 38.3, ampSE: 0.05 };
+  const c = C.compareMeasurements(A, B);
+  assert.ok(c.latency.changed && Math.abs(c.latency.change - 0.04) < 1e-9);
+  assert.ok(!c.amp.changed, 'a 0.3 point difference is not a change');
+  assert.ok(C.compareMeasurements(A, Object.assign({}, B, { ampPct: 30 })).amp.changed);
+});
