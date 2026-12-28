@@ -131,3 +131,19 @@ Full 132-clip validation re-run with the new fit: overall latency −3 ± 13 ms 
 | 3 | Tested: with the light on only 1 s, sluggish constriction drops from about 17% to 14%. README now says to keep the light on at least 2 s and wait at least 8 s between flashes. | Debug runs in this round |
 
 Still open: the sluggish-pupil early bias. Two attempts were rejected: removing a pre-flash trend made it worse (−49 ms), and a threshold-based onset changes what "latency" means. Real recordings are needed to know which onset shape real pupils follow.
+
+## Round 5 critique
+
+1. **Is the sluggish-pupil early bias a tuning problem or a limit of the data?** Round 4 left it open.
+
+## Round 5 response
+
+Tested on 48 rendered clips (brisk and sluggish pupils whose true onset shape is k = 1, 2 or 3; 8 clips each), with the fit window ending at 85%, 95% or 100% of the drop:
+
+| Fit window | Brisk k=2 | Sluggish k=2 | Brisk k=1 | Sluggish k=1 | Brisk k=3 | Sluggish k=3 |
+|---|---|---|---|---|---|---|
+| to 85% of drop (current) | +3 ± 2 ms | −13 ± 14 | −10 ± 13 | +2 ± 3 | +4 ± 2 | −1 ± 2 |
+| to 95% | +4 ± 2 | −20 ± 22 | −4 ± 11 | +2 ± 2 | +6 ± 2 | +7 ± 3 |
+| to 100% | −15 ± 3 | −41 ± 7 | −15 ± 16 | +4 ± 2 | +12 ± 2 | +23 ± 8 |
+
+The current window is the best of the three. The early reading appears only when the true shape is k = 2 and the response is slow: then the data fit k = 3 almost as well, and in some clips k = 3 wins, which moves the onset earlier. Picking a favourite shape would remove the bias in this simulator but would only be tuning to it, since the onset shape of real pupils is not known. So this is left as a documented limit; the 95% interval contained the true latency in all 48 clips at the current setting, and the multi-flash average from round 4 keeps that interval honest.
