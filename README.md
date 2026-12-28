@@ -5,6 +5,12 @@
 > confidence and a latency interval.
 > **Not a medical device. Not for diagnosis or patient care.**
 
+[![validation](https://github.com/akhilan-workspace/pupiltrace/actions/workflows/validate.yml/badge.svg)](https://github.com/akhilan-workspace/pupiltrace/actions/workflows/validate.yml)
+
+<img src="docs/screenshot.png" width="360" alt="PupilTrace result on a simulated eye video">
+
+*PupilTrace's result panel on a simulated eye video, with the simulation truth shown underneath.*
+
 Part of a small set of tools that turn subjective bedside tests into measured numbers, with
 [DDKScope](https://github.com/akhilan-workspace/ddkscope) and
 [NerveSpeed](https://github.com/akhilan-workspace/nervespeed).
