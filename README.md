@@ -122,6 +122,12 @@ strong flicker found the flash in only 1/12 clips, invented about 9 blinks per c
 12/12, fake blinks almost vanish and constriction is within 0.3 points. Clean video is left untouched and
 gives identical results, and the app says when it saw flicker.
 
+**Round 8 (`node validation/round8.js`)**: phone video is often uneven. Dropped frames, a variable frame
+rate and frames lost just after the flash all keep the true latency inside the interval in 92–100% of clips,
+because the analysis uses each frame's own time and the interval widens where frames are missing. Frame times
+that are off by a few milliseconds used to cut coverage to 83%; the interval now widens by the measured timing
+wobble (92%). Frames lost just after the flash are named in the quality notes (12/12).
+
 The renderer still draws a regular iris and simple lighting, so these errors are a best case.
 The decisive test is against an infrared pupillometer on real eyes.
 

@@ -423,7 +423,11 @@
     const fit = res.ampPct >= 5 ? fitConstriction(t, d, res.D0, tF - 0.4, t[iFit], tF + 0.05, res.flashT) : null; res.fit = fit;
     if (fit && res.flashT != null && res.ampPct >= 5) { res.latency = fit.t0 - res.flashT; res.onsetT = fit.t0;
       // add the flash-timing uncertainty (± a quarter frame) to the onset interval
-      const q = 0.25 / fps; res.latencyCI = [fit.t0CI[0] - res.flashT - q, fit.t0CI[1] - res.flashT + q]; }
+      // frame times that wobble (a phone's variable timing, or timestamps off by a few ms) add their own spread: estimate
+      // each frame's timing error from the scatter of the intervals between frames (gaps left out) and widen by it
+      const dts = []; for (let i = 1; i < n; i++) dts.push(t[i] - t[i - 1]); const mdt = median(dts), dOK = dts.filter(v => v < 1.5 * mdt);
+      res.timingJitterMs = 1000 * mad(dOK) / Math.SQRT2;
+      const q = 0.25 / fps + 2.5 * res.timingJitterMs / 1000; res.latencyCI = [fit.t0CI[0] - res.flashT - q, fit.t0CI[1] - res.flashT + q]; }
     else res.latency = null;
     res.mcvPct = fit ? fit.mcv / res.D0 * 100 : NaN;
     // redilation
@@ -442,6 +446,11 @@
     res.D0mm = res.D0 * res.mmPerPx; res.Dminmm = res.Dmin * res.mmPerPx;
     res.snr = Number.isFinite(res.noisePx) && res.noisePx > 0 ? res.ampPx / res.noisePx : Infinity;
     res.valid = res.detRate >= 0.55 && res.ampPx > 0 && res.ampPct < 90;
+    // frames missing from the video itself (a phone dropping frames under load, variable frame rate): gaps longer than
+    // 1.5 typical intervals; the ones in the 0.5 s after the flash are where the onset is read, so they matter most
+    { const dt = []; for (let i = 1; i < n; i++) dt.push(t[i] - t[i - 1]); const md = median(dt); res.frameGaps = 0; res.gapAfterFlashMs = 0;
+      for (let i = 1; i < n; i++) if (dt[i - 1] > 1.5 * md) { res.frameGaps++;
+        if (res.flashT != null && t[i] > res.flashT && t[i - 1] < res.flashT + 0.5) res.gapAfterFlashMs = Math.max(res.gapAfterFlashMs, 1000 * (Math.min(t[i], res.flashT + 0.5) - Math.max(t[i - 1], res.flashT) - md)); } }
     res.flickerPct = 100 * (o.flickerLevel || 0); res.quality = score(res); return res;
   }
   /** Every rising light step in the clip (one per flash), at least 1.5 s apart. */
@@ -516,6 +525,8 @@
   function score(r) {
     if (!r.valid) return { level: 'Poor', reasons: ['the pupil was not found in enough frames, or no constriction was seen'] };
     let lvl = 'Good'; const reasons = [];
+    if (r.gapAfterFlashMs > 60) { reasons.push('the video is missing ' + Math.round(r.gapAfterFlashMs) + ' ms of frames just after the flash, where the onset is read; the latency interval is wider for it (close other apps while recording)'); lvl = worse(lvl, 'Fair'); }
+    else if (r.frameGaps > 0.05 * r.n) reasons.push(r.frameGaps + ' gaps in the video where frames were dropped; timing uses the real frame times, so results stay valid');
     if (r.flickerPct > 4) reasons.push('the room light flickers and the camera showed striped frames (bands up to ' + r.flickerPct.toFixed(0) + '% darker or brighter); the stripes were removed before measuring, but daylight or a lamp on a battery or DC supply avoids them');
     if (r.detRate < 0.8) { reasons.push('pupil found in only ' + Math.round(r.detRate * 100) + '% of frames'); lvl = worse(lvl, 'Fair'); }
     if (r.contrast < 0.08) { reasons.push('low pupil–iris contrast (dark iris or dim light): infrared imaging would help'); lvl = worse(lvl, 'Fair'); }

@@ -186,3 +186,17 @@ The current window is the best of the three. The early reading appears only when
 | 2 | The flash detector now also measures noise as each frame's distance from the running median of the frames before it, takes the smaller of the two estimates, and skips the first 3 frames of a long clip (camera settling). | Main validation (132 videos), round 3, round 4 and the comparison check give the same results as before. |
 
 Still open: very strong flicker (60%) leaves a −13 ms latency bias and wider intervals.
+
+## Round 8 critique
+
+1. **Only perfectly regular video was tested.** Phones drop frames when busy, record at a variable frame rate in dim light, and some players report frame times a few milliseconds off. Any step that assumed evenly spaced frames would bias latency.
+2. **A gap right after the flash went unmentioned.** The onset is read in the half second after the flash; frames missing there make the latency far less certain, and the person was not told why.
+3. **Timing errors were not in the interval.** If frame times are off by a few milliseconds, the latency is off too, but the interval assumed exact times.
+
+## Round 8 responses
+
+| # | Change | Evidence (`validation/round8.js`, 12 rendered clips per row) |
+|---|---|---|
+| 1 | Checked; no change needed, because every step uses each frame's own time. | 10% dropped frames: coverage 92%; variable 33/50 ms spacing: 92%; constriction error stays 0.2 points |
+| 2 | Gaps in the video are counted; more than 60 ms missing in the 0.5 s after the flash lowers the rating to Fair with a note that says how much was missing. | 5 frames lost after the flash: warned in 12/12 clips, interval widens to about 110 ms and covers the truth in 100%; never warned on complete video |
+| 3 | The latency interval widens by 2.5 times the timing wobble estimated from the spread of the intervals between frames. Complete, evenly timed video has no wobble, so its results are unchanged. | Frame times off by up to ±8 ms: coverage 83% → 92% |
