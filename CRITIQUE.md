@@ -200,3 +200,5 @@ Still open: very strong flicker (60%) leaves a −13 ms latency bias and wider i
 | 1 | Checked; no change needed, because every step uses each frame's own time. | 10% dropped frames: coverage 92%; variable 33/50 ms spacing: 92%; constriction error stays 0.2 points |
 | 2 | Gaps in the video are counted; more than 60 ms missing in the 0.5 s after the flash lowers the rating to Fair with a note that says how much was missing. | 5 frames lost after the flash: warned in 12/12 clips, interval widens to about 110 ms and covers the truth in 100%; never warned on complete video |
 | 3 | The latency interval widens by 2.5 times the timing wobble estimated from the spread of the intervals between frames. Complete, evenly timed video has no wobble, so its results are unchanged. | Frame times off by up to ±8 ms: coverage 83% → 92% |
+
+Still open: with 10% of frames dropped at random the interval covers the truth in about 90% of clips (92% of 12 here, 90% of 20 in a larger run), a little below the 95% aimed for. Widening the interval by the missing time near the onset tripled its typical width for no real gain, so it was not kept.
