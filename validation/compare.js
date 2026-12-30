@@ -29,7 +29,7 @@ Promise.all(parts.map(p => new Promise((res, rej) => { const w = new Worker(__fi
     md += `| ${cs.label} | ${pct(L, x => x.ch)} | ${pct(L, x => x.cov)} | ${L.length ? Math.round(1000 * C.median(L.map(x => x.w))) + ' ms' : '—'} | ${pct(A, x => x.ch)} | ${pct(A, x => x.cov)} |\n`; }
   md += '\nLatency comparison: false alarms and power as in the table. Constriction: the interval from frame noise can be slightly too narrow, so differences under 1 point are never called a difference.\n';
   console.log(md);
-  if (args.includes('--write')) fs.appendFileSync(path.join(__dirname, 'RESULTS.md'), md);
+  if (args.includes('--write')) require('./_results.js')(md);
   if (args.includes('--check')) { const ok = S.null.latCh <= 0.1 && S.null.ampCh <= 0.1 && S.lat40.latCh >= 0.8 && S.amp.ampCh >= 0.8;
     console.log(ok ? 'COMPARE CHECK PASSED' : 'COMPARE CHECK FAILED'); process.exit(ok ? 0 : 1); }
 });

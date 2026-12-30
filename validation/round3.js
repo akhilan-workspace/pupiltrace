@@ -39,7 +39,7 @@ Promise.all(parts.map(p => new Promise((res, rej) => { const w = new Worker(__fi
     const a = A('circle'), b = A('outline'); S[cs.key] = { circle: a, outline: b };
     md += `| ${cs.label} | ${f(a.dia, 2)}% → ${f(b.dia, 2)}% | ${f(a.mm)}% → ${f(b.mm)}% | ${f(a.lat, 0)} ± ${f(a.latSd, 0)} → ${f(b.lat, 0)} ± ${f(b.latSd, 0)} | ${(100 * a.cov).toFixed(0)}% → ${(100 * b.cov).toFixed(0)}% | ${f(b.aspect, 2)} |\n`; }
   console.log(md); console.log(JSON.stringify(S, null, 0));
-  if (args.includes('--write')) fs.appendFileSync(path.join(__dirname, 'RESULTS.md'), md);
+  if (args.includes('--write')) require('./_results.js')(md);
   if (args.includes('--check')) { const ok = ['yaw25', 'irreg'].every(k => S[k].outline.dia < 1.5 && Math.abs(S[k].outline.mm) < 4) && S.base.outline.dia < 1;
     console.log(ok ? 'ROUND 3 CHECK PASSED' : 'ROUND 3 CHECK FAILED'); process.exit(ok ? 0 : 1); }
 });

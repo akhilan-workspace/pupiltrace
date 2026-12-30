@@ -78,7 +78,7 @@
         const gxp = cx - 0.32 * Ri * 0.35 + (st.glx || 0), gyp = cy - 0.30 * Ri * 0.35 + (st.gly || 0);
         const gd = Math.hypot((x + 0.5 - gxp) / 1.15, (y + 0.5 - gyp)) - 3.2; p = p + (252 - p) * cov(gd) * (y + 0.5 > yUp ? 1 : 0); }
       const illum = 1 + 0.18 * ((x - S / 2) + (y - S / 2)) / S;            // illumination gradient
-      img[y * S + x] = p * illum * lit * gain;
+      img[y * S + x] = p * illum * lit * gain * (st.rowGain ? st.rowGain[y] : 1);
     }
     let out = sc.blur > 0 ? blurImg(img, S, S, sc.blur) : img;
     if (sc.noise > 0) for (let i = 0; i < out.length; i++) out[i] += gauss(rng) * sc.noise;
@@ -119,11 +119,43 @@
       let blink = 0; if (blinkAt != null) { const u = t - blinkAt; blink = u < 0 ? 0 : u < 0.08 ? u / 0.08 : u < 0.23 ? 1 - (u - 0.08) / 0.15 : 0; }
       const gx = sc.gaze ? 5 * Math.sin(t * 0.9) : 0, gy = sc.gaze ? 3 * Math.sin(t * 0.6 + 1) : 0;
       const st = { dPx: dMm * sc.pxPerMm, lit, gain, blink, gx, gy, glx: 1.5 * Math.sin(t * 1.3), gly: Math.cos(t) };
+      // room-light flicker: mains lighting pulses at twice the mains frequency (100 Hz in India and Europe). A rolling
+      // shutter reads each row slightly later, so a short exposure shows moving dark and bright bands; a long exposure
+      // averages them out. flicker = { depth (0–1), f (Hz, default 100), exp (exposure in s, default 1/fps), readout (s) }
+      if (c.flicker) { const fk = c.flicker, ff = fk.f || 100, E = fk.exp || 0.9 / c.fps, ro = fk.readout == null ? 0.8 / c.fps : fk.readout, w = 2 * Math.PI * ff, ph0 = fk.phase || 0;
+        st.rowGain = new Float32Array(sc.S); for (let y = 0; y < sc.S; y++) { const a = t + ro * y / sc.S;
+          st.rowGain[y] = 1 + fk.depth * (Math.sin(w * (a + E) + ph0) - Math.sin(w * a + ph0)) / (w * E); } }
       const img = renderEye(sc, st, rng);
       frames.push({ t, img: c.keepImages || c.render ? img : null, truth: { dMm, dPx: st.dPx, dPxEq: st.dPx * eqF, blink, cx: sc.S / 2 + gx, cy: sc.S / 2 + gy } });
       if (c.render) { c.render(frames[i], i); if (!c.keepImages) frames[i].img = null; }
     }
     return { frames, scene: sc, profile: P, tFlash: FL[0], flashes: FL, fps: c.fps, truth: Object.assign(plrTruth(P, FL[0], c.T), { eqF, mmEqFactor: eqF / Math.sqrt(sc.squash), latencies: Lk, meanLatency: mean(Lk) }), blinkAt };
+  }
+
+  /* ---------------- flicker banding ---------------- */
+  /** Room lights on mains power pulse 100 times a second; a phone's rolling shutter with a short exposure turns that into
+   *  dark and bright horizontal bands that drift from frame to frame. The bands are smooth across rows and the same along
+   *  each row, so each row's median grey level, divided by a reference made from the median over recent frames (where the
+   *  drifting bands average out), gives the banding. Dividing it out leaves the pupil, and the overall frame brightness
+   *  (which carries the flash), untouched. apply() returns the corrected frame; level() the typical band depth (fraction). */
+  function makeDeflicker(w, h, opts) {
+    const o = Object.assign({ hist: 15, smooth: 4 }, opts), H = [], depths = [];
+    const rowMed = g => { const m = new Float32Array(h), row = new Float32Array(w); for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) row[x] = g[y * w + x]; m[y] = median(row); } return m; };
+    return {
+      apply(g) { const m = rowMed(g); H.push(m); if (H.length > o.hist) H.shift();
+        if (H.length < 3) { depths.push(0); return g; }
+        const ref = new Float32Array(h); for (let y = 0; y < h; y++) ref[y] = median(H.map(a => a[y]));
+        const r = new Float32Array(h); for (let y = 0; y < h; y++) r[y] = ref[y] > 4 ? m[y] / ref[y] : 1;
+        const q = new Float32Array(h); for (let y = 0; y < h; y++) { let s = 0, k = 0; for (let j = Math.max(0, y - o.smooth); j <= Math.min(h - 1, y + o.smooth); j++) { s += r[j]; k++; } q[y] = s / k; }
+        const mq = median(q); let dev = 0; for (let y = 0; y < h; y++) { q[y] /= mq; dev = Math.max(dev, Math.abs(q[y] - 1)); }
+        depths.push(dev);
+        // flicker bands are there in frame after frame; a single frame with a larger value comes from the eye moving, so
+        // correct only while the typical band depth over recent frames is above 4%, and leave clean video untouched
+        if (dev < 0.04 || quantile(depths.slice(-o.hist), 0.5) < 0.04) return g;
+        const out = new Float32Array(g.length); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = g[y * w + x] / q[y];
+        return out; },
+      level() { return depths.length ? quantile(depths, 0.5) : 0; }
+    };
   }
 
   /* ---------------- detector ---------------- */
@@ -277,7 +309,12 @@
       const m = median(sl), c = median(ys.map((v, k) => v - m * xs[k])); if (Math.abs(y[i] - c) > lim) out[i] = false; }
     return out; }
   function detectFlash(t, b) { const n = b.length; if (n < 8) return null; const pre = Math.max(5, Math.min(Math.floor(n * 0.15), 15));
-    const d = []; for (let i = 1; i < pre; i++) d.push(b[i] - b[i - 1]); const noise = Math.max(mad(d), 0.2), base0 = median(b.slice(0, pre));
+    // skip the first frames of a long clip (camera exposure settling, stripe remover warming up)
+    const s0 = n >= 60 ? 3 : 0, d = []; for (let i = s0 + 1; i < pre + s0; i++) d.push(b[i] - b[i - 1]);
+    // frame-to-frame differences double white noise but can be inflated much more by a residual flicker that repeats every
+    // few frames; each frame's distance from the running median of the frames before it is not, so use the smaller
+    const dv = []; for (let i = s0 + 4; i < pre + s0 + 4 && i < n; i++) dv.push(b[i] - median(b.slice(Math.max(s0, i - 8), i)));
+    const noise = Math.max(Math.min(mad(d), 1.25 * mad(dv)), 0.2), base0 = median(b.slice(s0, pre + s0));
     for (let i = 2; i < n - 2; i++) { const base = median(b.slice(Math.max(0, i - 8), i)), step = b[i] - base;
       if (step > Math.max(8 * noise, 0.04 * base0) && b[i + 1] - base > 0.8 * step && b[i + 2] - base > 0.6 * step) {
         const top = Math.max(b[i], b[i + 1], b[i + 2]), level = base + 0.5 * (top - base);
@@ -335,7 +372,7 @@
    * opts: { manualFlashT, irisMm (default 11.7), boot (residual-bootstrap resamples for the latency CI) }
    */
   function analyze(frames, opts) {
-    const o = Object.assign({ manualFlashT: null, irisMm: HVID_MM, boot: 0, seed: 3, fitFrac: 0.85 }, opts);
+    const o = Object.assign({ manualFlashT: null, irisMm: HVID_MM, boot: 0, seed: 3, fitFrac: 0.85, flickerLevel: 0 }, opts);
     const n = frames.length, t = frames.map(f => f.t), fps = (n - 1) / (t[n - 1] - t[0] + 1e-9);
     const dRaw = frames.map(f => f.found ? f.dPx : NaN);
     let valid = frames.map(f => !!f.found);
@@ -405,7 +442,7 @@
     res.D0mm = res.D0 * res.mmPerPx; res.Dminmm = res.Dmin * res.mmPerPx;
     res.snr = Number.isFinite(res.noisePx) && res.noisePx > 0 ? res.ampPx / res.noisePx : Infinity;
     res.valid = res.detRate >= 0.55 && res.ampPx > 0 && res.ampPct < 90;
-    res.quality = score(res); return res;
+    res.flickerPct = 100 * (o.flickerLevel || 0); res.quality = score(res); return res;
   }
   /** Every rising light step in the clip (one per flash), at least 1.5 s apart. */
   function detectFlashes(t, b) { const out = []; let s = 0;
@@ -479,6 +516,7 @@
   function score(r) {
     if (!r.valid) return { level: 'Poor', reasons: ['the pupil was not found in enough frames, or no constriction was seen'] };
     let lvl = 'Good'; const reasons = [];
+    if (r.flickerPct > 4) reasons.push('the room light flickers and the camera showed striped frames (bands up to ' + r.flickerPct.toFixed(0) + '% darker or brighter); the stripes were removed before measuring, but daylight or a lamp on a battery or DC supply avoids them');
     if (r.detRate < 0.8) { reasons.push('pupil found in only ' + Math.round(r.detRate * 100) + '% of frames'); lvl = worse(lvl, 'Fair'); }
     if (r.contrast < 0.08) { reasons.push('low pupil–iris contrast (dark iris or dim light): infrared imaging would help'); lvl = worse(lvl, 'Fair'); }
     if (r.inlier < 0.6) { reasons.push('part of the pupil edge is hidden (eyelid, lashes or glint)'); lvl = worse(lvl, 'Fair'); }
@@ -493,5 +531,5 @@
   }
 
   return { VERSION, HVID_MM, PROFILES, IRIS, mulberry32, mean, sd, median, quantile, mad, plrDiameter, plrTruth, makeScene, renderEye, simulateClip,
-    detectPupil, fitOutline, analyze, analyzeTrain, compareMeasurements, ampSE, detectFlashes, fitConstriction, detectFlash, downsample, blurImg };
+    detectPupil, fitOutline, analyze, analyzeTrain, compareMeasurements, ampSE, detectFlashes, fitConstriction, detectFlash, downsample, blurImg, makeDeflicker };
 });

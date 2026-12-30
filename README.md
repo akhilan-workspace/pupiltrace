@@ -115,6 +115,13 @@ onset shape being hard to pin down), so the averaged interval keeps the single-f
 can be compared. A 40 ms latency difference was found in every one of 24 rendered pairs, with 0–4% false
 alarms when nothing differed; constriction differences under 1 point are not called a difference.
 
+**Round 7 (`node validation/round7.js`)**: room lights on mains power pulse 100 times a second. With a short
+exposure (a bright room) a phone's rolling shutter shows drifting dark and bright stripes. Before the fix,
+strong flicker found the flash in only 1/12 clips, invented about 9 blinks per clip and put the constriction
+7 points off. The app now removes the stripes row by row before finding the pupil: the flash is found in
+12/12, fake blinks almost vanish and constriction is within 0.3 points. Clean video is left untouched and
+gives identical results, and the app says when it saw flicker.
+
 The renderer still draws a regular iris and simple lighting, so these errors are a best case.
 The decisive test is against an infrared pupillometer on real eyes.
 

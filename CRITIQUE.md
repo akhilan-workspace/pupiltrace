@@ -172,3 +172,17 @@ The current window is the best of the three. The early reading appears only when
 |---|---|---|
 | 1 | `compareMeasurements`: change in latency (each interval turned into a standard error and combined) and in constriction (standard error from pre-flash scatter, shrunk for slow wobble). In the app: save two measurements, pick first and second. | Latency: 0–4% false alarms, a 40 ms difference found in every pair, interval coverage 96–100%. Constriction: the noise-based interval is slightly too narrow (83–96% coverage), so a difference under 1 point is never called a difference; with that rule, 0 false alarms and a drop from 38% to 30% found in every pair |
 | 2 | `role="img"` descriptions on the canvases and a label on the slider. | Scorecard accessibility check passes |
+
+## Round 7 critique
+
+1. **Flickering room light was never tested.** In India most indoor lights run on 50 Hz mains and pulse 100 times a second. A phone camera in a bright room uses a short exposure, and its rolling shutter reads each row slightly later, so the frame shows dark and bright horizontal stripes that drift from frame to frame. Stripes across the eye change which pixels look like pupil, and the frame-to-frame brightness wobble hides the flash.
+2. **The flash detector judged noise from frame-to-frame differences.** A brightness wobble that repeats every few frames inflates those differences far more than plain noise, so the detector became too cautious and missed a clear flash.
+
+## Round 7 responses
+
+| # | Change | Evidence (`validation/round7.js`, 12 rendered clips per row, each measured without → with the fix) |
+|---|---|---|
+| 1 | Renderer gained `flicker` (depth, frequency, exposure, rolling-shutter readout). `makeDeflicker` divides each row by its brightness relative to the median of the last 15 frames, where the drifting stripes average out; it acts only while the typical stripe depth stays above 4%, so clean video is untouched. The app runs it on every frame, reports the stripe depth, and the simulator has a "flickering tube light" option. | 30% flicker, short exposure: fake blinks 3.9 → 0 per clip, constriction error 5.0 → 0.2 points, latency coverage 58% → 92%. 60% flicker: flash found 1/12 → 12/12, fake blinks 8.9 → 0.2, coverage 8% → 92%. No flicker, or flicker with a normal exposure: identical results. |
+| 2 | The flash detector now also measures noise as each frame's distance from the running median of the frames before it, takes the smaller of the two estimates, and skips the first 3 frames of a long clip (camera settling). | Main validation (132 videos), round 3, round 4 and the comparison check give the same results as before. |
+
+Still open: very strong flicker (60%) leaves a −13 ms latency bias and wider intervals.

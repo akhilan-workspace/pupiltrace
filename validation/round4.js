@@ -26,7 +26,7 @@ Promise.all(parts.map(p => new Promise((res, rej) => { const w = new Worker(__fi
     const a = A('single'), b = A('train'), key = (hip ? 'hip_' : '') + profile; S[key] = { a, b, found: C.mean(g.map(r => r.nFound)) };
     md += `| ${profile}${hip ? ', strong hippus' : ''} | ${f(S[key].found, 1)} of 4 | ${f(a.m)} ± ${f(a.s)} → ${f(b.m)} ± ${f(b.s)} | ${(100 * a.cov).toFixed(0)}% → ${(100 * b.cov).toFixed(0)}% | ${f(a.w)} → ${f(b.w)} |\n`; }
   console.log(md);
-  if (args.includes('--write')) fs.appendFileSync(path.join(__dirname, 'RESULTS.md'), md);
+  if (args.includes('--write')) require('./_results.js')(md);
   if (args.includes('--check')) { const ok = Object.values(S).every(x => x.found >= 3.9) && S.hip_brisk.b.s < S.hip_brisk.a.s && S.hip_sluggish.b.s < S.hip_sluggish.a.s;
     console.log(ok ? 'ROUND 4 CHECK PASSED' : 'ROUND 4 CHECK FAILED'); process.exit(ok ? 0 : 1); }
 });

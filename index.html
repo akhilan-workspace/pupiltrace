@@ -82,6 +82,8 @@
   .hidden{display:none!important}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1d1b2e;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;box-shadow:var(--shadow);z-index:50;opacity:0;transition:.2s;pointer-events:none}
   .toast.show{opacity:1}
+  /* keyboard users must always see where they are */
+  button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid #1d4ed8!important;outline-offset:2px}
 </style>
 </head>
 <body>
@@ -129,6 +131,7 @@
           <label class="optc">camera <select id="demoFps"><option value="30" selected>30 fps</option><option value="60">60 fps</option></select></label>
           <label class="optc"><input type="checkbox" id="demoArtifacts" checked> glint, lashes, gaze drift, auto-exposure</label>
           <label class="optc"><input type="checkbox" id="demoBlink" checked> blink</label>
+          <label class="optc"><input type="checkbox" id="demoFlicker"> flickering tube light</label>
           <label class="optc"><input type="checkbox" id="demoLid"> drooping lid</label>
           <label class="optc"><input type="checkbox" id="demoSeed" checked> seeded</label>
         </div>
@@ -318,11 +321,11 @@ async function runSimulation(key){ stopStream(); const art=$('demoArtifacts').ch
   const seed=$('demoSeed').checked?(0x51+key.length*13+fps):(Math.random()*1e9)|0;
   const scene={irisGray:C.IRIS[$('demoIris').value],glint:art,lashes:art,gaze:art,ae:art,lidOpen:$('demoLid').checked?28:52,noise:6,blur:1.0,jpegStep:3};
   const prog=$('prog'),bar=prog.querySelector('i'); prog.style.display='block'; await new Promise(r=>setTimeout(r,0));
-  const frames=[], imgs=[]; let prior=null; const thr=+$('thrFrac').value/100; const T=6;
-  const sim=C.simulateClip({profile:key,fps,T,seed,scene,blinkAt:$('demoBlink').checked?4.6:null,render:(f,i)=>{
-    const d=C.detectPupil(f.img,150,150,{prior,thrFrac:thr}); if(d.found) prior={x:d.cx,y:d.cy}; frames.push(Object.assign({t:f.t,truthBlink:f.truth.blink},d)); imgs.push(f.img); }});
+  const frames=[], imgs=[]; let prior=null; const thr=+$('thrFrac').value/100; const T=6; const DF=C.makeDeflicker(150,150);
+  const sim=C.simulateClip({profile:key,fps,T,seed,scene,blinkAt:$('demoBlink').checked?4.6:null,flicker:$('demoFlicker').checked?{depth:0.4,exp:0.002}:null,render:(f,i)=>{
+    const d=C.detectPupil(DF.apply(f.img),150,150,{prior,thrFrac:thr}); if(d.found) prior={x:d.cx,y:d.cy}; frames.push(Object.assign({t:f.t,truthBlink:f.truth.blink},d)); imgs.push(f.img); }});
   prog.style.display='none'; bar.style.width='0';
-  State.frames=frames; State.imgs=imgs; State.roiW=150; State.dirty=false; State.manualFlash=null; $('flashVal').textContent='auto';
+  State.frames=frames; State.imgs=imgs; State.roiW=150; State.flicker=DF.level(); State.dirty=false; State.manualFlash=null; $('flashVal').textContent='auto';
   State.truth=Object.assign({tFlash:sim.tFlash},sim.truth);
   $('mDur').textContent='duration: '+T.toFixed(1)+' s (sim)'; $('mFrames').textContent='frames: '+frames.length; $('mFps').textContent='~fps: '+fps;
   $('btnAnalyze').disabled=false; animateDemo(); reanalyze(); }
@@ -341,10 +344,10 @@ function prepSampler(){ const W=Math.min(640,video.videoWidth||640),H=Math.round
   const cv=document.createElement('canvas'); cv.width=W; cv.height=H; const cx=cv.getContext('2d',{willReadFrequently:true});
   const rp={x:State.roi.x*W,y:State.roi.y*H,w:State.roi.w*W,h:State.roi.h*H}; return {cv,cx,rp,W,H}; }
 async function sampleVideo(){ const dur=await ensureDuration(video); if(!isFinite(dur)||dur<=0){toast('Could not read clip duration.');return null;}
-  const {cx,rp}=prepSampler(), thr=+$('thrFrac').value/100, frames=[]; let prior=null, wRoi=150;
+  const {cx,rp}=prepSampler(), thr=+$('thrFrac').value/100, frames=[]; let prior=null, wRoi=150; let DF=null;
   const prog=$('prog'),bar=prog.querySelector('i'); prog.style.display='block';
-  const handle=(t)=>{ cx.drawImage(video,0,0,cx.canvas.width,cx.canvas.height); const {g,w,h}=getGray(cx,rp,150); wRoi=w;
-    const d=C.detectPupil(g,w,h,{prior,thrFrac:thr}); if(d.found) prior={x:d.cx,y:d.cy}; frames.push(Object.assign({t},d)); try{ drawDetectionOverlay(d,w); }catch(_){}
+  const handle=(t)=>{ cx.drawImage(video,0,0,cx.canvas.width,cx.canvas.height); const {g,w,h}=getGray(cx,rp,150); wRoi=w; if(!DF) DF=C.makeDeflicker(w,h);
+    const d=C.detectPupil(DF.apply(g),w,h,{prior,thrFrac:thr}); if(d.found) prior={x:d.cx,y:d.cy}; frames.push(Object.assign({t},d)); try{ drawDetectionOverlay(d,w); }catch(_){}
     bar.style.width=Math.round(t/dur*100)+'%'; };
   if('requestVideoFrameCallback' in HTMLVideoElement.prototype){
     await seek(0); video.muted=true; video.playbackRate=0.5;
@@ -352,15 +355,15 @@ async function sampleVideo(){ const dur=await ensureDuration(video); if(!isFinit
       video.requestVideoFrameCallback(cb); video.onended=()=>res(); video.play().catch(()=>res()); });
     video.pause(); video.playbackRate=1; State.timing='frame timestamps (requestVideoFrameCallback)';
   } else { const n=clamp(Math.floor(dur*30),12,900),dt=dur/n; for(let i=0;i<n;i++){ await seek(i*dt); handle(video.currentTime); if(i%6===0) await new Promise(r=>setTimeout(r,0)); } State.timing='seek-based (timestamps approximate)'; }
-  prog.style.display='none'; State.roiW=wRoi; $('mFrames').textContent='frames: '+frames.length; $('mFps').textContent='~fps: '+(frames.length/dur).toFixed(0);
+  prog.style.display='none'; State.roiW=wRoi; State.flicker=DF?DF.level():0; $('mFrames').textContent='frames: '+frames.length; $('mFps').textContent='~fps: '+(frames.length/dur).toFixed(0);
   return frames; }
 
 /* ---------- analysis ---------- */
 $('btnAnalyze').onclick=async()=>{ if(State.sourceType==='video'||State.sourceType==='webcam'){ if(State.dirty||!State.frames){ const f=await sampleVideo(); if(!f)return; State.frames=f; State.dirty=false; } }
   if(!State.frames||!State.frames.length){toast('No clip to analyze.');return;} State.manualFlash=null; $('flashVal').textContent='auto'; reanalyze(); };
-function reanalyze(){ if(!State.frames)return; const irisMm=+$('irisMM').value||C.HVID_MM; State.results=C.analyze(State.frames,{manualFlashT:State.manualFlash,irisMm});
+function reanalyze(){ if(!State.frames)return; const irisMm=+$('irisMM').value||C.HVID_MM; State.results=C.analyze(State.frames,{manualFlashT:State.manualFlash,irisMm,flickerLevel:State.flicker||0});
   // several flashes in one recording: analyse each and average (only when the flash was found automatically)
-  State.train=State.manualFlash==null?C.analyzeTrain(State.frames,{irisMm}):null; renderResult(State.results); }
+  State.train=State.manualFlash==null?C.analyzeTrain(State.frames,{irisMm,flickerLevel:State.flicker||0}):null; renderResult(State.results); }
 function trainHTML(){ const tr=State.train; if(!tr||tr.flashes.length<2) return '';
   const per=tr.per.map((p,i)=>`flash ${i+1}: ${p.valid?Math.round(p.latency*1000)+' ms, '+p.ampPct.toFixed(1)+'%':'not usable'}${p.settling?' (pupil still settling, left out)':''}`).join('; ');
   return `<div style="margin-top:6px"><b>${tr.flashes.length} flashes found.</b> `+(tr.n?`Averaged over ${tr.n}: latency <b>${Math.round(tr.latency*1000)} ms</b>${tr.latencyCI?` (95% CI ${Math.round(tr.latencyCI[0]*1000)}–${Math.round(tr.latencyCI[1]*1000)})`:''}, constriction <b>${tr.ampPct.toFixed(1)}%</b>. `:'No flash gave a usable response. ')+
